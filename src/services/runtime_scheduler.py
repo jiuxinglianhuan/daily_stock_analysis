@@ -178,6 +178,17 @@ def _run_scheduled_analysis_process(
 ) -> None:
     """Run one analysis in a spawn-safe child process."""
     mark_runtime_scheduler_child_process()
+    # [fork patch] Spawn children do not inherit the parent's logging
+    # handlers, so without this the scheduled analysis writes no log
+    # files at all and a hang is undiagnosable. Initialize file logging
+    # under a worker-specific prefix to avoid sharing a rotating file
+    # handler with the parent process.
+    try:
+        from src.logging_config import setup_logging
+
+        setup_logging(log_prefix="stock_analysis_worker")
+    except Exception:
+        pass
     if os.name == "posix":
         try:
             os.setsid()
