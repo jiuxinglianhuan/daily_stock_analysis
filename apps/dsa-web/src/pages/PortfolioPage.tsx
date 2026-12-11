@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Layers3, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { Pie, PieChart, ResponsiveContainer, Tooltip, Legend, Cell } from 'recharts';
 import { decisionSignalsApi } from '../api/decisionSignals';
 import { portfolioApi } from '../api/portfolio';
@@ -11,9 +11,7 @@ import { PortfolioSignalSummary } from '../components/decision-signals/DecisionS
 import { useUiLanguage } from '../contexts/UiLanguageContext';
 import { formatUiText } from '../i18n/uiText';
 import { PORTFOLIO_TEXT } from '../locales/featureText';
-import type { FxRefreshFeedback } from '../utils/portfolioFormat';
 import {
-  buildFxRefreshFeedback,
   formatBrokerLabel,
   formatCashDirectionLabel,
   formatCorporateActionLabel,
@@ -25,7 +23,6 @@ import {
   formatSignedPct,
   getCsvCommitVariant,
   getCsvParseVariant,
-  getFxRefreshFeedbackVariant,
   getPositionPriceLabel,
   getTodayIso,
   hasPositionPrice,
@@ -78,6 +75,8 @@ type EventType = 'trade' | 'cash' | 'corporate';
 type FlatPosition = PortfolioPositionItem & {
   accountId: number;
   accountName: string;
+  /** 股票中文名（后端有就显示，没有则占位提示）。 */
+  name?: string | null;
 };
 
 type PortfolioSignalLookup = {
@@ -98,8 +97,8 @@ const PORTFOLIO_LIMITATION_LABELS: Record<string, Record<PortfolioPageLanguage, 
     en: 'Realtime quotes are best-effort',
   },
   fx_and_cost_basis_partial: {
-    zh: '汇率与成本基础为部分口径',
-    en: 'FX and cost basis are partial',
+    zh: '成本算法为部分口径，数字仅供参考',
+    en: 'Cost basis is partial',
   },
   sector_and_risk_metrics_limited: {
     zh: '行业与风险指标覆盖有限',
@@ -117,11 +116,6 @@ type PendingAccountDelete = {
   accountName: string;
 };
 
-type FxRefreshContext = {
-  viewKey: string;
-  requestId: number;
-};
-
 type CsvCommitResultEntry = {
   result: PortfolioImportCommitResponse;
   dryRun: boolean;
@@ -135,58 +129,52 @@ const PORTFOLIO_FILE_PICKER_CLASS =
   'input-surface input-focus-glow flex h-11 w-full cursor-pointer items-center justify-center rounded-xl border bg-transparent px-4 text-sm transition-all focus:outline-none disabled:cursor-not-allowed disabled:opacity-60';
 const PORTFOLIO_RISK_DASHBOARD_TEXT = {
   zh: {
-    title: '风险与暴露看板',
-    riskFlags: '风险旗标',
-    marketExposure: '市场暴露',
-    currencyExposure: '币种暴露',
-    noExposure: '暂无暴露数据',
-    exposureUnavailable: '暴露不可用',
-    concentration: '个股集中',
-    sector: '行业集中',
-    drawdown: '回撤',
-    stopLoss: '止损',
-    aiSignal: 'AI 信号',
-    priceQuality: '价格质量',
-    active: '需处理',
+    title: '仓位概览',
+    riskFlags: '仓位提示',
+    concentration: '最大一只股票占比',
+    sector: '最大一个行业占比',
+    drawdown: '从高点跌了多少',
+    stopLoss: '止损提醒',
+    aiSignal: 'AI 提醒信号',
+    priceQuality: '价格是否齐全',
+    active: '请留意',
+    hint: '提示',
     stable: '正常',
-    unavailable: '不可用',
-    maxDrawdown: '最大回撤',
-    topPosition: 'Top1',
-    topSector: 'Top1',
-    triggered: '触发',
-    near: '接近',
-    missingPrice: '缺价',
-    stalePrice: '过期价',
-    positions: '持仓',
-    snapshotUnavailable: '持仓快照不可用',
-    snapshotUnavailableDescription: '无法确认持仓数量或估值，请刷新重试。',
+    unavailable: '暂无数据',
+    maxDrawdown: '最多跌过',
+    topPosition: '最大持仓',
+    topSector: '最大行业',
+    triggered: '已跌破止损',
+    near: '接近止损',
+    missingPrice: '没拿到价格',
+    stalePrice: '价格偏旧',
+    positions: '持仓只数',
+    snapshotUnavailable: '持仓数据暂时拿不到',
+    snapshotUnavailableDescription: '无法确认持仓数量和市值，请点「刷新数据」重试。',
   },
   en: {
-    title: 'Risk and exposure dashboard',
-    riskFlags: 'Risk flags',
-    marketExposure: 'Market exposure',
-    currencyExposure: 'Currency exposure',
-    noExposure: 'No exposure data',
-    exposureUnavailable: 'Exposure unavailable',
-    concentration: 'Position concentration',
-    sector: 'Sector concentration',
-    drawdown: 'Drawdown',
-    stopLoss: 'Stop loss',
-    aiSignal: 'AI signals',
-    priceQuality: 'Price quality',
-    active: 'Needs action',
+    title: 'Position overview',
+    riskFlags: 'Position notes',
+    concentration: 'Largest single stock',
+    sector: 'Largest sector',
+    drawdown: 'Drop from peak',
+    stopLoss: 'Stop-loss alerts',
+    aiSignal: 'AI alert signals',
+    priceQuality: 'Prices complete?',
+    active: 'Please check',
+    hint: 'Note',
     stable: 'Normal',
-    unavailable: 'Unavailable',
-    maxDrawdown: 'Max drawdown',
-    topPosition: 'Top1',
-    topSector: 'Top1',
-    triggered: 'Triggered',
-    near: 'Near',
-    missingPrice: 'Missing price',
-    stalePrice: 'Stale price',
-    positions: 'Positions',
-    snapshotUnavailable: 'Portfolio snapshot unavailable',
-    snapshotUnavailableDescription: 'Holdings and valuation are unknown. Refresh to try again.',
+    unavailable: 'No data yet',
+    maxDrawdown: 'Worst drop',
+    topPosition: 'Largest holding',
+    topSector: 'Largest sector',
+    triggered: 'Below stop',
+    near: 'Near stop',
+    missingPrice: 'No price',
+    stalePrice: 'Old price',
+    positions: 'Holdings',
+    snapshotUnavailable: 'Holdings unavailable',
+    snapshotUnavailableDescription: 'Holdings and value cannot be confirmed. Please refresh.',
   },
 } as const;
 
@@ -199,6 +187,8 @@ type PortfolioRiskFlag = {
   value: string;
   detail: string;
   tone: PortfolioRiskFlagTone;
+  /** 徽标文案覆盖（如单票持仓时的中性「提示」）。 */
+  badge?: string;
 };
 
 type PortfolioRiskAvailability = {
@@ -207,14 +197,6 @@ type PortfolioRiskAvailability = {
   drawdown: boolean;
   stopLoss: boolean;
   decisionSignalRisk: boolean;
-};
-
-type PortfolioExposureRow = {
-  key: string;
-  label: string;
-  value: number;
-  weightPct: number;
-  count: number;
 };
 
 function getSignalTime(item: DecisionSignalItem): number {
@@ -383,78 +365,6 @@ function getPortfolioRiskAvailability(
   };
 }
 
-function buildExposureRows(
-  snapshot: PortfolioSnapshotResponse | null,
-  groupBy: 'market' | 'currency',
-): PortfolioExposureRow[] {
-  if (!snapshot) return [];
-  if (!hasFreshFxEvidence(snapshot)) return [];
-  if (!hasCompletePositionPriceCoverage(snapshot)) return [];
-  const accounts = snapshot.accounts || [];
-  const totalMarketValue = Number(snapshot.totalMarketValue || 0);
-  if (!Number.isFinite(totalMarketValue) || totalMarketValue <= 0) return [];
-  const snapshotCurrency = String(snapshot.currency || 'CNY').toUpperCase();
-  const rawPortfolioValue = accounts.reduce(
-    (sum, account) => sum + sumPositionMarketValue(account.positions || []),
-    0,
-  );
-  const valuationCurrencies = new Set<string>();
-  for (const account of accounts) {
-    for (const position of account.positions || []) {
-      const rawValue = position.marketValueBase;
-      if (typeof rawValue !== 'number' || !Number.isFinite(rawValue) || rawValue < 0) return [];
-      if (rawValue === 0) continue;
-      const valuationCurrency = String(position.valuationCurrency || account.baseCurrency || snapshotCurrency).toUpperCase();
-      valuationCurrencies.add(valuationCurrency);
-    }
-  }
-  const mixedValuationCurrencies = valuationCurrencies.size > 1;
-  const [valuationCurrency = snapshotCurrency] = Array.from(valuationCurrencies);
-  const scale = valuationCurrency === snapshotCurrency
-    ? 1
-    : rawPortfolioValue > 0
-      ? totalMarketValue / rawPortfolioValue
-      : 0;
-  if (!Number.isFinite(scale)) return [];
-
-  const groups = new Map<string, { value: number; count: number }>();
-  for (const account of accounts) {
-    let accountScale = scale;
-    if (mixedValuationCurrencies) {
-      const baseCurrency = String(account.baseCurrency).toUpperCase();
-      const rawValue = sumPositionMarketValue(account.positions || []);
-      if (rawValue === 0 && account.positions.length === 0) continue;
-      if (account.positions.some((position) => (
-        String(position.valuationCurrency || baseCurrency).toUpperCase() !== baseCurrency
-      ))) return [];
-      const convertedValue = baseCurrency === snapshotCurrency
-        ? rawValue
-        : account.totalMarketValueAggregate;
-      if (typeof convertedValue !== 'number' || !Number.isFinite(convertedValue)
-        || convertedValue < 0) return [];
-      if (rawValue === 0 && convertedValue !== 0) return [];
-      accountScale = rawValue > 0 ? convertedValue / rawValue : 0;
-    }
-    for (const position of account.positions || []) {
-      const key = String(groupBy === 'market' ? position.market : position.currency || position.valuationCurrency || 'unknown').toUpperCase();
-      const current = groups.get(key) ?? { value: 0, count: 0 };
-      current.value += Number(position.marketValueBase || 0) * accountScale;
-      current.count += 1;
-      groups.set(key, current);
-    }
-  }
-  return Array.from(groups.entries())
-    .map(([key, item]) => ({
-      key,
-      label: key,
-      value: item.value,
-      weightPct: totalMarketValue > 0 ? (item.value / totalMarketValue) * 100 : 0,
-      count: item.count,
-    }))
-    .filter((item) => item.value > 0)
-    .sort((a, b) => b.value - a.value);
-}
-
 function buildPortfolioRiskFlags(
   risk: PortfolioRiskResponse | null,
   positions: FlatPosition[],
@@ -475,40 +385,59 @@ function buildPortfolioRiskFlags(
   const snapshotAvailable = snapshot !== null;
   const defensiveSignalCount = availability.decisionSignalRisk ? (decisionSignalRisk?.total ?? 0) : 0;
 
+  const singlePosition = positions.length === 1;
   return [
-    {
-      key: 'concentration',
-      label: text.concentration,
-      value: availability.concentration ? formatPct(concentration?.topWeightPct) : '--',
-      detail: availability.concentration ? `${text.topPosition}: ${topPosition?.symbol}` : text.unavailable,
-      tone: availability.concentration ? (concentration?.alert ? 'danger' : 'success') : 'neutral',
-    },
-    {
-      key: 'sector',
-      label: text.sector,
-      value: availability.sectorConcentration ? formatPct(topClassifiedSector?.weightPct) : '--',
-      detail: availability.sectorConcentration ? `${text.topSector}: ${topClassifiedSector?.sector ?? '--'}` : text.unavailable,
-      tone: availability.sectorConcentration ? (sectorConcentration?.alert ? 'danger' : 'success') : 'neutral',
-    },
+    singlePosition
+      ? {
+        key: 'concentration',
+        label: text.riskFlags,
+        value: availability.concentration ? formatPct(concentration?.topWeightPct) : '--',
+        detail: '目前只持有一只股票，涨跌全看它',
+        tone: 'neutral' as const,
+        badge: text.hint,
+      }
+      : {
+        key: 'concentration',
+        label: text.concentration,
+        value: availability.concentration ? formatPct(concentration?.topWeightPct) : '--',
+        detail: availability.concentration ? `${text.topPosition}：${topPosition?.symbol}` : text.unavailable,
+        tone: availability.concentration ? (concentration?.alert ? 'warning' : 'success') : 'neutral',
+      },
+    singlePosition
+      ? {
+        key: 'sector',
+        label: text.sector,
+        value: availability.sectorConcentration ? formatPct(topClassifiedSector?.weightPct) : '--',
+        detail: '只持有一只股票，行业占比自然很高，不用紧张',
+        tone: 'neutral' as const,
+        badge: text.hint,
+      }
+      : {
+        key: 'sector',
+        label: text.sector,
+        value: availability.sectorConcentration ? formatPct(topClassifiedSector?.weightPct) : '--',
+        detail: availability.sectorConcentration ? `${text.topSector}：${topClassifiedSector?.sector ?? '--'}` : text.unavailable,
+        tone: availability.sectorConcentration ? (sectorConcentration?.alert ? 'warning' : 'success') : 'neutral',
+      },
     {
       key: 'drawdown',
       label: text.drawdown,
       value: availability.drawdown ? formatPct(drawdown?.currentDrawdownPct) : '--',
-      detail: availability.drawdown ? `${text.maxDrawdown}: ${formatPct(drawdown?.maxDrawdownPct)}` : text.unavailable,
-      tone: availability.drawdown ? (drawdown?.alert ? 'danger' : 'success') : 'neutral',
+      detail: availability.drawdown ? `${text.maxDrawdown} ${formatPct(drawdown?.maxDrawdownPct)}` : text.unavailable,
+      tone: availability.drawdown ? (drawdown?.alert ? 'warning' : 'success') : 'neutral',
     },
     {
       key: 'stop-loss',
       label: text.stopLoss,
       value: availability.stopLoss ? String(stopLoss?.triggeredCount ?? 0) : '--',
-      detail: availability.stopLoss ? `${text.triggered}: ${stopLoss?.triggeredCount ?? 0} · ${text.near}: ${stopLoss?.nearCount ?? 0}` : text.unavailable,
-      tone: availability.stopLoss ? (stopLoss?.nearAlert ? 'danger' : 'success') : 'neutral',
+      detail: availability.stopLoss ? `${text.triggered} ${stopLoss?.triggeredCount ?? 0} 只 · ${text.near} ${stopLoss?.nearCount ?? 0} 只` : text.unavailable,
+      tone: availability.stopLoss ? (stopLoss?.nearAlert ? 'warning' : 'success') : 'neutral',
     },
     {
       key: 'ai-signal',
       label: text.aiSignal,
       value: availability.decisionSignalRisk ? String(defensiveSignalCount) : '--',
-      detail: availability.decisionSignalRisk ? `${text.active}: ${defensiveSignalCount}` : text.unavailable,
+      detail: availability.decisionSignalRisk ? `共有 ${defensiveSignalCount} 条提醒` : text.unavailable,
       tone: availability.decisionSignalRisk ? (defensiveSignalCount > 0 ? 'warning' : 'success') : 'neutral',
     },
     {
@@ -516,10 +445,10 @@ function buildPortfolioRiskFlags(
       label: text.priceQuality,
       value: snapshotAvailable ? String(priceIssueCount) : '--',
       detail: snapshotAvailable
-        ? `${text.missingPrice}: ${missingPriceCount} · ${text.stalePrice}: ${stalePriceCount}`
+        ? `${text.missingPrice} ${missingPriceCount} 只 · ${text.stalePrice} ${stalePriceCount} 只`
         : text.unavailable,
       tone: snapshotAvailable
-        ? missingPriceCount > 0 ? 'danger' : stalePriceCount > 0 ? 'warning' : 'success'
+        ? priceIssueCount > 0 ? 'warning' : 'success'
         : 'neutral',
     },
   ];
@@ -543,49 +472,11 @@ const PortfolioRiskFlagCard: React.FC<{
         <span className="truncate text-sm font-semibold text-foreground">{flag.label}</span>
       </div>
       <Badge variant={riskFlagBadgeVariant(flag.tone)}>
-        {flag.tone === 'success' ? text.stable : flag.tone === 'neutral' ? text.unavailable : text.active}
+        {flag.badge ?? (flag.tone === 'success' ? text.stable : flag.tone === 'neutral' ? text.unavailable : text.active)}
       </Badge>
     </div>
     <div className="mt-2 text-lg font-semibold text-foreground">{flag.value}</div>
     <div className="mt-1 truncate text-xs text-secondary">{flag.detail}</div>
-  </div>
-);
-
-const PortfolioExposureList: React.FC<{
-  title: string;
-  rows: PortfolioExposureRow[];
-  currency: string;
-  emptyLabel: string;
-  positionLabel: string;
-}> = ({ title, rows, currency, emptyLabel, positionLabel }) => (
-  <div className="rounded-xl border border-border/70 bg-surface/45 p-3">
-    <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-    {rows.length === 0 ? (
-      <div className="mt-3 rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-secondary">
-        {emptyLabel}
-      </div>
-    ) : (
-      <div className="mt-3 space-y-3">
-        {rows.map((row) => (
-          <div key={row.key}>
-            <div className="flex items-center justify-between gap-3 text-xs">
-              <span className="font-mono font-semibold text-foreground">{row.label}</span>
-              <span className="text-secondary">{formatPct(row.weightPct)}</span>
-            </div>
-            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-border/60">
-              <div
-                className="h-full rounded-full bg-cyan"
-                style={{ width: `${Math.min(100, Math.max(0, row.weightPct))}%` }}
-              />
-            </div>
-            <div className="mt-1 flex justify-between gap-2 text-[11px] text-muted-text">
-              <span>{formatMoney(row.value, currency)}</span>
-              <span>{positionLabel} {row.count}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-    )}
   </div>
 );
 
@@ -672,12 +563,10 @@ const PortfolioPage: React.FC = () => {
     market: 'cn' as PortfolioAccountMarket,
     baseCurrency: 'CNY',
   });
-  const [costMethod, setCostMethod] = useState<PortfolioCostMethod>('fifo');
+  const [costMethod, setCostMethod] = useState<PortfolioCostMethod>('avg');
   const [snapshot, setSnapshot] = useState<PortfolioSnapshotResponse | null>(null);
   const [risk, setRisk] = useState<PortfolioRiskResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [fxRefreshing, setFxRefreshing] = useState(false);
-  const [fxRefreshFeedback, setFxRefreshFeedback] = useState<FxRefreshFeedback | null>(null);
   const [error, setError] = useState<ParsedApiError | null>(null);
   const [riskWarning, setRiskWarning] = useState<string | null>(null);
   const [writeWarning, setWriteWarning] = useState<string | null>(null);
@@ -751,8 +640,6 @@ const PortfolioPage: React.FC = () => {
   const snapshotScopeKey = `${queryAccountId ?? 'all'}:${costMethod}`;
   const eventsScopeKey = `${queryAccountId ?? 'all'}:${eventType}:${eventDateFrom}:${eventDateTo}:${eventSymbol}:${eventSide}:${eventDirection}:${eventActionType}`;
   const eventsPageScopeKey = `${eventsScopeKey}:page:${eventPage}`;
-  const refreshViewKey = `${selectedAccount === 'all' ? 'all' : `account:${selectedAccount}`}:cost:${costMethod}`;
-  const refreshContextRef = useRef<FxRefreshContext>({ viewKey: refreshViewKey, requestId: 0 });
   const mountedRef = useRef(true);
   const accountsRequestRef = useRef(0);
   const accountsCommittedSeqRef = useRef(0);
@@ -797,7 +684,7 @@ const PortfolioPage: React.FC = () => {
     ? (csvCommitResultsByAccount[writableAccountId] ?? null)
     : null;
   const writeBlocked = !writableAccountId;
-  const canDeleteSelectedAccount = Boolean(writableAccountId) && !isLoading && !fxRefreshing && !accountDeleteLoading;
+  const canDeleteSelectedAccount = Boolean(writableAccountId) && !isLoading && !accountDeleteLoading;
   const totalEventPages = Math.max(1, Math.ceil(eventTotal / DEFAULT_PAGE_SIZE));
   const currentEventCount = eventType === 'trade'
     ? tradeEvents.length
@@ -818,7 +705,6 @@ const PortfolioPage: React.FC = () => {
       snapshotLoadingRequestRef.current += 1;
       eventsRequestRef.current += 1;
       eventsCommittedSeqRef.current = eventsRequestRef.current;
-      refreshContextRef.current.requestId += 1;
     };
   }, []);
 
@@ -853,13 +739,6 @@ const PortfolioPage: React.FC = () => {
     setCorpForm(updater);
   }, []);
 
-  const isActiveRefreshContext = (requestedViewKey: string, requestedRequestId: number) => {
-    return (
-      mountedRef.current
-      && refreshContextRef.current.viewKey === requestedViewKey
-      && refreshContextRef.current.requestId === requestedRequestId
-    );
-  };
 
   const loadAccounts = useCallback(async () => {
     const requestId = accountsRequestRef.current + 1;
@@ -1105,15 +984,6 @@ const PortfolioPage: React.FC = () => {
   }, [loadEvents]);
 
   useEffect(() => {
-    refreshContextRef.current = {
-      viewKey: refreshViewKey,
-      requestId: refreshContextRef.current.requestId + 1,
-    };
-    setFxRefreshing(false);
-    setFxRefreshFeedback(null);
-  }, [refreshViewKey]);
-
-  useEffect(() => {
     activeEventPageRef.current = 1;
     setEventPage(1);
   }, [eventType, queryAccountId, eventDateFrom, eventDateTo, eventSymbol, eventSide, eventDirection, eventActionType]);
@@ -1141,18 +1011,26 @@ const PortfolioPage: React.FC = () => {
   }, [snapshot]);
   // A missing snapshot is unknown, not a successfully loaded empty portfolio.
   const positionCount = snapshot === null ? '--' : positionRows.length;
-  const exposureTotal = snapshot?.totalMarketValue;
-  const exposureEmptyLabel = snapshot !== null && positionRows.length === 0 && hasFreshFxEvidence(snapshot)
-    ? riskDashboardText.noExposure
-    : riskDashboardText.exposureUnavailable;
-  const marketExposureRows = useMemo(
-    () => buildExposureRows(snapshot, 'market'),
-    [snapshot],
-  );
-  const currencyExposureRows = useMemo(
-    () => buildExposureRows(snapshot, 'currency'),
-    [snapshot],
-  );
+  // 大白话仓位概览：股票仓位 / 现金占比 / 最大一只占总资产多少。
+  const positionOverview = useMemo(() => {
+    const totalEquity = Number(snapshot?.totalEquity || 0);
+    if (!snapshot || !Number.isFinite(totalEquity) || totalEquity <= 0) return null;
+    const totalMarketValue = Number(snapshot.totalMarketValue || 0);
+    const totalCash = Number(snapshot.totalCash || 0);
+    const rawMarketValue = sumPositionMarketValue(positionRows);
+    const scale = rawMarketValue > 0 ? totalMarketValue / rawMarketValue : 0;
+    const largest = positionRows.reduce<FlatPosition | null>(
+      (best, row) => (best === null || Number(row.marketValueBase || 0) > Number(best.marketValueBase || 0) ? row : best),
+      null,
+    );
+    return {
+      stockPct: (totalMarketValue / totalEquity) * 100,
+      cashPct: (totalCash / totalEquity) * 100,
+      largestPct: largest ? (Number(largest.marketValueBase || 0) * scale / totalEquity) * 100 : null,
+      largestLabel: largest ? (largest.name?.trim() || largest.symbol) : null,
+      largestCode: largest?.symbol ?? null,
+    };
+  }, [positionRows, snapshot]);
   const portfolioRiskFlags = useMemo(
     () => buildPortfolioRiskFlags(risk, positionRows, snapshot, riskDashboardText),
     [positionRows, risk, riskDashboardText, snapshot],
@@ -1696,126 +1574,6 @@ const PortfolioPage: React.FC = () => {
     setPortfolioSignalsRefreshKey((current) => current + 1);
   };
 
-  const reloadSnapshotAndRiskForScope = useCallback(async (
-    requestedViewKey: string,
-    requestedRequestId: number,
-    requestedAccountId: number | undefined,
-    requestedCostMethod: PortfolioCostMethod,
-  ): Promise<boolean> => {
-    if (!isActiveRefreshContext(requestedViewKey, requestedRequestId)) {
-      return false;
-    }
-    const snapReqId = snapshotRequestRef.current + 1;
-    snapshotRequestRef.current = snapReqId;
-
-    setRiskWarning(null);
-
-    try {
-      const snapshotData = await portfolioApi.getSnapshot({
-        accountId: requestedAccountId,
-        costMethod: requestedCostMethod,
-        includeRealtime: false,
-      });
-      if (!isActiveRefreshContext(requestedViewKey, requestedRequestId)) {
-        return false;
-      }
-      if (snapReqId < snapshotCommittedSeqRef.current) {
-        return true;
-      }
-      snapshotCommittedSeqRef.current = snapReqId;
-      setSnapshot(snapshotData);
-      setError(null);
-
-      try {
-        const riskData = await portfolioApi.getRisk({
-          accountId: requestedAccountId,
-          costMethod: requestedCostMethod,
-          includeRealtime: false,
-        });
-        if (!isActiveRefreshContext(requestedViewKey, requestedRequestId)) {
-          return false;
-        }
-        if (snapReqId < riskCommittedSeqRef.current) {
-          return true;
-        }
-        riskCommittedSeqRef.current = snapReqId;
-        setRisk(riskData);
-        setRiskWarning(null);
-      } catch (riskErr) {
-        if (!isActiveRefreshContext(requestedViewKey, requestedRequestId)) {
-          return false;
-        }
-        if (snapReqId < riskCommittedSeqRef.current || snapReqId !== snapshotRequestRef.current) {
-          return true;
-        }
-        riskCommittedSeqRef.current = snapReqId;
-        setRisk(null);
-        const parsed = getParsedApiError(riskErr);
-        setRiskWarning(parsed.message || '风险数据获取失败，已降级为仅展示快照数据。');
-      }
-      return true;
-    } catch (err) {
-      if (!isActiveRefreshContext(requestedViewKey, requestedRequestId)) {
-        return false;
-      }
-      if (snapReqId < snapshotCommittedSeqRef.current || snapReqId !== snapshotRequestRef.current) {
-        return true;
-      }
-      snapshotCommittedSeqRef.current = snapReqId;
-      riskCommittedSeqRef.current = Math.max(riskCommittedSeqRef.current, snapReqId);
-      setSnapshot(null);
-      setRisk(null);
-      setRiskWarning(null);
-      setError(getParsedApiError(err));
-      return false;
-    }
-  }, []);
-
-  const handleRefreshFx = async () => {
-    if (!hasAccounts || isLoading || fxRefreshing) {
-      return;
-    }
-
-    const requestedViewKey = refreshViewKey;
-    const requestedAccountId = queryAccountId;
-    const requestedCostMethod = costMethod;
-    const requestedRequestId = refreshContextRef.current.requestId + 1;
-    refreshContextRef.current = {
-      viewKey: requestedViewKey,
-      requestId: requestedRequestId,
-    };
-
-    try {
-      setFxRefreshing(true);
-      setFxRefreshFeedback(null);
-      const result = await portfolioApi.refreshFx({
-        accountId: requestedAccountId,
-      });
-      if (!isActiveRefreshContext(requestedViewKey, requestedRequestId)) {
-        return;
-      }
-      const reloaded = await reloadSnapshotAndRiskForScope(
-        requestedViewKey,
-        requestedRequestId,
-        requestedAccountId,
-        requestedCostMethod,
-      );
-      if (!reloaded || !isActiveRefreshContext(requestedViewKey, requestedRequestId)) {
-        return;
-      }
-      setFxRefreshFeedback(buildFxRefreshFeedback(result));
-    } catch (err) {
-      if (!isActiveRefreshContext(requestedViewKey, requestedRequestId)) {
-        return;
-      }
-      setError(getParsedApiError(err));
-    } finally {
-      if (isActiveRefreshContext(requestedViewKey, requestedRequestId)) {
-        setFxRefreshing(false);
-      }
-    }
-  };
-
   const decisionSignalRiskPreviewItems = (risk?.decisionSignalRisk?.items ?? []).slice(0, 3);
   const formatDecisionSignalRiskAction = (signal: Partial<DecisionSignalItem>): string => (
     getDecisionActionLabel(
@@ -1860,14 +1618,14 @@ const PortfolioPage: React.FC = () => {
                 </select>
               </div>
               <div>
-                <p className="text-xs text-secondary mb-1">{text.costMethod}</p>
+                <p className="text-xs text-secondary mb-1">{text.costMethod}（默认均价摊薄，和券商软件显示一致）</p>
                 <select
                   value={costMethod}
                   onChange={(e) => setCostMethod(e.target.value as PortfolioCostMethod)}
                   className={PORTFOLIO_SELECT_CLASS}
                 >
-                  <option value="fifo">{text.fifo}</option>
                   <option value="avg">{text.avg}</option>
+                  <option value="fifo">{text.fifo}</option>
                 </select>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1885,7 +1643,7 @@ const PortfolioPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void handleRefresh()}
-                  disabled={isLoading || fxRefreshing}
+                  disabled={isLoading}
                   className="btn-secondary text-sm flex-1"
                 >
                   {isLoading ? text.refreshing : text.refreshData}
@@ -2039,30 +1797,18 @@ const PortfolioPage: React.FC = () => {
           <p className="mt-1 text-xl font-semibold text-foreground">{formatMoney(snapshot?.totalCash, snapshot?.currency || 'CNY')}</p>
         </Card>
         <Card variant="gradient" padding="md">
-          <div className="flex items-start justify-between gap-3">
-            <p className="text-xs text-secondary">{text.fxStatus}</p>
-            <button
-              type="button"
-              className="btn-secondary !px-3 !py-1 !text-xs shrink-0"
-              onClick={() => void handleRefreshFx()}
-              disabled={!hasAccounts || isLoading || fxRefreshing}
-            >
-              {fxRefreshing ? text.refreshing : text.refreshFx}
-            </button>
-          </div>
-          <div className="mt-2">{snapshot?.fxStale === true
-            ? <Badge variant="warning">{text.stale}</Badge>
-            : snapshot?.fxStale === false
-              ? <Badge variant="success">{text.latest}</Badge>
-              : <Badge variant="default">{riskDashboardText.unavailable}</Badge>}</div>
-          {fxRefreshFeedback ? (
-            <InlineAlert
-              variant={getFxRefreshFeedbackVariant(fxRefreshFeedback.tone)}
-              title={text.fxRefreshResult}
-              message={fxRefreshFeedback.text}
-              className="mt-3 rounded-xl px-3 py-2 text-xs shadow-none"
-            />
-          ) : null}
+          <p className="text-xs text-secondary">仓位 / 现金占比</p>
+          {positionOverview ? (
+            <>
+              <p className="mt-1 text-xl font-semibold text-foreground">{positionOverview.stockPct.toFixed(1)}% <span className="text-sm font-normal text-secondary">股票</span></p>
+              <p className="mt-1 text-xs text-secondary">
+                现金占比 {positionOverview.cashPct.toFixed(1)}%
+                {positionOverview.largestPct !== null ? ` · 最大一只（${positionOverview.largestLabel ?? ''}${positionOverview.largestCode ? ` ${positionOverview.largestCode}` : ''}）占总资产 ${positionOverview.largestPct.toFixed(1)}%` : ''}
+              </p>
+            </>
+          ) : (
+            <p className="mt-1 text-sm text-secondary">持仓数据拿不到时这里不显示，点「刷新数据」重试。</p>
+          )}
         </Card>
       </section>
 
@@ -2075,13 +1821,13 @@ const PortfolioPage: React.FC = () => {
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-secondary">
               <span>{riskDashboardText.positions}: {positionCount}</span>
-              <span>{text.totalMarketValue}: {formatMoney(exposureTotal, snapshot?.currency || 'CNY')}</span>
+              <span>{text.totalMarketValue}: {formatMoney(snapshot?.totalMarketValue, snapshot?.currency || 'CNY')}</span>
             </div>
           </div>
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
+          <div>
             <div className="min-w-0">
               <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-secondary">
-                <AlertTriangle className="h-3.5 w-3.5 text-warning" />
+
                 {riskDashboardText.riskFlags}
               </div>
               <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
@@ -2090,26 +1836,10 @@ const PortfolioPage: React.FC = () => {
                 ))}
               </div>
             </div>
-            <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-1">
-              <div className="mb-[-0.25rem] hidden items-center gap-2 text-xs font-semibold text-secondary xl:flex">
-                <Layers3 className="h-3.5 w-3.5 text-cyan" />
-                {riskDashboardText.marketExposure} / {riskDashboardText.currencyExposure}
-              </div>
-              <PortfolioExposureList
-                title={riskDashboardText.marketExposure}
-                rows={marketExposureRows}
-                currency={snapshot?.currency || 'CNY'}
-                emptyLabel={exposureEmptyLabel}
-                positionLabel={riskDashboardText.positions}
-              />
-              <PortfolioExposureList
-                title={riskDashboardText.currencyExposure}
-                rows={currencyExposureRows}
-                currency={snapshot?.currency || 'CNY'}
-                emptyLabel={exposureEmptyLabel}
-                positionLabel={riskDashboardText.positions}
-              />
-            </div>
+            <p className="mt-3 text-xs leading-5 text-secondary">
+              说明：这里只看 A 股人民币，不看汇率、市场和币种分布。
+              {positionRows.length === 1 ? '目前只持有一只股票，集中度自然是 100%，这是提示不是警报；现金就是做 T 的弹药。' : ''}
+            </p>
           </div>
         </Card>
       </section>
@@ -2165,9 +1895,12 @@ const PortfolioPage: React.FC = () => {
                     return (
                     <tr key={rowKey} className="border-b border-white/5">
                       <td className="py-2 pr-2 text-secondary">{row.accountName}</td>
-                      <td className="py-2 pr-2 font-mono text-foreground">{row.symbol}</td>
-                      <td className="py-2 pr-2 text-right">{row.quantity.toFixed(2)}</td>
-                      <td className="py-2 pr-2 text-right">{row.avgCost.toFixed(4)}</td>
+                      <td className="py-2 pr-2 text-foreground">
+                        <span className="font-medium">{row.name?.trim() || '名称未提供'}</span>
+                        <span className="ml-1.5 font-mono text-xs text-secondary">{row.symbol}</span>
+                      </td>
+                      <td className="py-2 pr-2 text-right">{Number(row.quantity).toLocaleString('zh-CN')}</td>
+                      <td className="py-2 pr-2 text-right">{row.avgCost.toFixed(3)}</td>
                       <td className="py-2 pr-2 text-right">
                         <div>{formatPositionPrice(row)}</div>
                         <div className={`text-[11px] ${hasPositionPrice(row) ? 'text-secondary' : 'text-warning'}`}>

@@ -1,10 +1,25 @@
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import BacktestPage from '../BacktestPage';
 import { fork3Api, type Fork3SimMethods, type Fork3SimOverview } from '../../api/fork3';
 import { AppPage, Badge, Button, EmptyState, InlineAlert, Loading, PageHeader } from '../../components/common';
 import { cn } from '../../utils/cn';
 import { EmptyLine, SectionCard } from './shared';
 import { errorMessage, fmtMoney, fmtNum, fmtPct, fmtRate, fmtSigned, toneClass } from './format';
+
+/** 接口报错时给大白话，不把英文报错原文甩给用户。 */
+function plainError(err: unknown): string {
+  const raw = errorMessage(err);
+  return /[\u4e00-\u9fff]/.test(raw) ? raw : '没连上服务器，或模拟盘数据暂时拿不到。请稍等一会儿再点「重试」。';
+}
+
+/** 账户中文名优先：后端给了 display_name 就用它，否则用 name。 */
+function accountDisplayName(a: Fork3SimOverview['accounts'][number]): string {
+  return a.display?.trim() || a.display_name?.trim() || a.name || '未命名账户';
+}
+const pnlOf = (a: { pnl?: number | null; profit?: number | null }) => a.pnl ?? a.profit ?? null;
+const pnlPctOf = (a: { pnl_pct?: number | null; profit_pct?: number | null }) => a.pnl_pct ?? a.profit_pct ?? null;
 
 const SimMethodsPage: React.FC = () => {
   const [sim, setSim] = useState<Fork3SimOverview | null>(null);
@@ -12,6 +27,8 @@ const SimMethodsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [methodsError, setMethodsError] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get('tab') === 'backtest' ? 'backtest' : 'accounts';
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -21,12 +38,12 @@ const SimMethodsPage: React.FC = () => {
     if (simResult.status === 'fulfilled') {
       setSim(simResult.value);
     } else {
-      setError(errorMessage(simResult.reason));
+      setError(plainError(simResult.reason));
     }
     if (methodsResult.status === 'fulfilled') {
       setMethods(methodsResult.value);
     } else {
-      setMethodsError(errorMessage(methodsResult.reason));
+      setMethodsError(plainError(methodsResult.reason));
     }
     setLoading(false);
   }, []);
@@ -36,22 +53,26 @@ const SimMethodsPage: React.FC = () => {
     Promise.allSettled([fork3Api.getSimOverview(), fork3Api.getSimMethods()]).then(([simResult, methodsResult]) => {
       if (cancelled) return;
       if (simResult.status === 'fulfilled') setSim(simResult.value);
-      else setError(errorMessage(simResult.reason));
+      else setError(plainError(simResult.reason));
       if (methodsResult.status === 'fulfilled') setMethods(methodsResult.value);
-      else setMethodsError(errorMessage(methodsResult.reason));
+      else setMethodsError(plainError(methodsResult.reason));
       setLoading(false);
     });
     return () => { cancelled = true; };
   }, []);
 
-  const sortedAccounts = useMemo(() => {
-    if (!sim) return [];
-    return [...sim.accounts].sort((a, b) => (b.profit_pct ?? -Infinity) - (a.profit_pct ?? -Infinity));
-  }, [sim]);
+  const accounts = useMemo(
+    () => (Array.isArray(sim?.accounts) ? sim.accounts : []),
+    [sim],
+  );
+  const sortedAccounts = useMemo(
+    () => [...accounts].sort((a, b) => (pnlOf(b) ?? -Infinity) - (pnlOf(a) ?? -Infinity)),
+    [accounts],
+  );
 
   const candidatesByMethod = useMemo(() => {
     const groups = new Map<string, Fork3SimMethods['candidates']>();
-    for (const c of methods?.candidates ?? []) {
+    for (const c of (Array.isArray(methods?.candidates) ? methods.candidates : [])) {
       const list = groups.get(c.method) ?? [];
       list.push(c);
       groups.set(c.method, list);
@@ -65,21 +86,45 @@ const SimMethodsPage: React.FC = () => {
     <AppPage>
       <div className="flex flex-col gap-4">
         <PageHeader
-          eyebrow="Fork3 模拟盘"
-          title="模拟盘与方法"
-          description="全部模拟账户净值与盈亏、趋势门状态、各方法当日候选与 B4/B5 成交情况。数据只读引用自研账本。"
+          title="模拟盘"
+          description="模拟 · 不是真钱。每个账户是一套选股方法的实盘验证：先看本金、现值、赚亏了多少元。回测在第二个页签。"
           actions={<Button onClick={() => void load()} disabled={loading}>刷新</Button>}
         />
 
+        <div className="flex gap-1.5" role="tablist" aria-label="模拟盘页签">
+          <button type="button" role="tab" aria-selected={tab === 'accounts'} onClick={() => setSearchParams({})}
+            className={cn('rounded-lg border px-3 py-1.5 text-sm', tab === 'accounts' ? 'border-primary/50 bg-primary/15 font-medium text-primary' : 'border-border/70 text-secondary-text')}>
+            账户总览
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'backtest'} onClick={() => setSearchParams({ tab: 'backtest' })}
+            className={cn('rounded-lg border px-3 py-1.5 text-sm', tab === 'backtest' ? 'border-primary/50 bg-primary/15 font-medium text-primary' : 'border-border/70 text-secondary-text')}>
+            回测（方法验证）
+          </button>
+        </div>
+
+        {tab === 'backtest' ? (
+          <>
+            <div className="rounded-2xl border border-border/70 bg-card/80 p-4 text-sm leading-6 text-secondary-text">
+              <p className="font-semibold text-foreground">回测是干嘛的？</p>
+              <p>拿过去的行情检验判断准不准：比如 AI 说涨，后来到底涨没涨。这里检验的是「AI 判断方向」，和选股方法在模拟盘里的真金白银验证是两回事——方法好不好，最终看左边「账户总览」赚亏了多少元。下面的专业指标都折叠起来了，平时只看方向准确率和胜率就够。</p>
+            </div>
+            <BacktestPage />
+          </>
+        ) : (
+        <>
         {loading && !sim && !methods ? <Loading label="正在加载模拟盘…" /> : null}
 
         {error && !sim ? (
-          <EmptyState title="模拟盘加载失败" description={error} action={<Button onClick={() => void load()}>重试</Button>} />
+          <EmptyState title="模拟盘没加载出来" description={error} action={<Button onClick={() => void load()}>重试</Button>} />
         ) : null}
         {error && sim ? <InlineAlert variant="warning" title="刷新失败，仍显示上次数据" message={error} /> : null}
 
         {sim?.error ? (
-          <InlineAlert variant="warning" title="账本连接异常" message={`${sim.error}（下方为降级展示，可能不完整）`} />
+          <InlineAlert
+            variant="warning"
+            title="模拟盘账本暂时连不上"
+            message="下面显示的数据可能不完整，请稍后点右上角「刷新」再看。"
+          />
         ) : null}
 
         {sim ? (
@@ -90,54 +135,40 @@ const SimMethodsPage: React.FC = () => {
                 <p className="mt-1 text-lg font-semibold text-foreground sm:text-xl">{fmtMoney(sim.total.principal)}</p>
               </div>
               <div className="rounded-2xl border border-border/60 bg-card/50 p-4">
-                <p className="text-xs text-secondary-text">总净值</p>
+                <p className="text-xs text-secondary-text">总现值</p>
                 <p className="mt-1 text-lg font-semibold text-foreground sm:text-xl">{fmtMoney(sim.total.equity)}</p>
               </div>
               <div className="rounded-2xl border border-border/60 bg-card/50 p-4">
                 <p className="text-xs text-secondary-text">总盈亏</p>
-                <p className={cn('mt-1 text-lg font-semibold sm:text-xl', toneClass(sim.total.profit))}>{fmtSigned(sim.total.profit)}</p>
+                <p className={cn('mt-1 text-lg font-semibold sm:text-xl', toneClass(pnlOf(sim.total)))}>{fmtSigned(pnlOf(sim.total))}</p>
               </div>
               <div className="rounded-2xl border border-border/60 bg-card/50 p-4">
-                <p className="text-xs text-secondary-text">总收益率</p>
-                <p className={cn('mt-1 text-lg font-semibold sm:text-xl', toneClass(sim.total.profit_pct))}>{fmtPct(sim.total.profit_pct)}</p>
+                <p className="text-xs text-secondary-text">总盈亏率（参考）</p>
+                <p className={cn('mt-1 text-lg font-semibold sm:text-xl', toneClass(pnlPctOf(sim.total)))}>{fmtPct(pnlPctOf(sim.total))}</p>
+                <p className="text-xs text-secondary-text">先看左边赚亏了多少元</p>
               </div>
             </div>
 
-            <SectionCard title="全部模拟账户" subtitle={`共 ${sim.accounts.length} 个账户，按收益率排序`}>
-              {sortedAccounts.length === 0 ? <EmptyLine text="暂无模拟账户数据" /> : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[640px] text-left text-sm">
-                    <thead>
-                      <tr className="border-b border-border/60 text-xs text-secondary-text">
-                        <th className="py-2 pr-3 font-medium">账户</th>
-                        <th className="py-2 pr-3 text-right font-medium">本金</th>
-                        <th className="py-2 pr-3 text-right font-medium">净值</th>
-                        <th className="py-2 pr-3 text-right font-medium">盈亏</th>
-                        <th className="py-2 pr-3 text-right font-medium">收益率</th>
-                        <th className="py-2 text-right font-medium">持仓数</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {sortedAccounts.map((a) => (
-                        <tr key={String(a.id)} className="border-b border-border/40">
-                          <td className="py-2 pr-3 font-medium text-foreground">{a.name}</td>
-                          <td className="py-2 pr-3 text-right">{fmtMoney(a.principal)}</td>
-                          <td className="py-2 pr-3 text-right">{fmtMoney(a.equity)}</td>
-                          <td className={cn('py-2 pr-3 text-right', toneClass(a.profit))}>{fmtSigned(a.profit)}</td>
-                          <td className={cn('py-2 pr-3 text-right', toneClass(a.profit_pct))}>{fmtPct(a.profit_pct)}</td>
-                          <td className="py-2 text-right">{fmtNum(a.positions_count, 0)}</td>
-                        </tr>
-                      ))}
-                      <tr className="font-medium text-foreground">
-                        <td className="py-2 pr-3">总计</td>
-                        <td className="py-2 pr-3 text-right">{fmtMoney(sim.total.principal)}</td>
-                        <td className="py-2 pr-3 text-right">{fmtMoney(sim.total.equity)}</td>
-                        <td className={cn('py-2 pr-3 text-right', toneClass(sim.total.profit))}>{fmtSigned(sim.total.profit)}</td>
-                        <td className={cn('py-2 pr-3 text-right', toneClass(sim.total.profit_pct))}>{fmtPct(sim.total.profit_pct)}</td>
-                        <td className="py-2 text-right">—</td>
-                      </tr>
-                    </tbody>
-                  </table>
+            <SectionCard title="全部模拟账户" subtitle={`共 ${accounts.length} 个账户，按赚亏金额从高到低排 · 模拟，不是真钱`}>
+              {sortedAccounts.length === 0 ? <EmptyLine text="暂无模拟账户数据。账本里有模拟账户后，这里会列出每个账户的本金、现值和盈亏。" /> : (
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {sortedAccounts.map((a, idx) => (
+                    <article key={String(a.id ?? `${a.name}-${idx}`)} className="rounded-xl border border-purple/25 bg-card/50 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="min-w-0 truncate font-medium text-foreground">{accountDisplayName(a)}</h3>
+                        <Badge variant="history">模拟</Badge>
+                      </div>
+                      <p className={cn('mt-2 text-xl font-semibold', toneClass(pnlOf(a)))}>{fmtSigned(pnlOf(a))} <span className="text-xs font-normal text-secondary-text">元（{fmtPct(pnlPctOf(a))}）</span></p>
+                      <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-secondary-text">
+                        <div>本金 <span className="text-foreground">{fmtMoney(a.principal)}</span></div>
+                        <div>现值 <span className="text-foreground">{fmtMoney(a.equity)}</span></div>
+                        <div>现金 <span className="text-foreground">{fmtMoney(a.cash)}</span></div>
+                        <div>股票市值 <span className="text-foreground">{fmtMoney(a.market_value)}</span></div>
+                        {a.positions_count != null ? <div>持仓 <span className="text-foreground">{fmtNum(a.positions_count, 0)} 只</span></div> : null}
+                        {a.status ? <div>状态 <span className="text-foreground">{a.status}</span></div> : null}
+                      </dl>
+                    </article>
+                  ))}
                 </div>
               )}
             </SectionCard>
@@ -145,7 +176,11 @@ const SimMethodsPage: React.FC = () => {
         ) : null}
 
         {methodsError && !methods ? (
-          <InlineAlert variant="warning" title="方法信号加载失败" message={methodsError} />
+          <EmptyState
+            title="方法候选没加载出来"
+            description={methodsError}
+            action={<Button onClick={() => void load()}>重试</Button>}
+          />
         ) : null}
 
         {methods ? (
@@ -159,7 +194,7 @@ const SimMethodsPage: React.FC = () => {
                     <Badge variant={gate.gate_open ? 'success' : 'danger'}>{gate.gate_open ? '开' : '关'}</Badge>
                   </div>
                   <p className="text-secondary-text">
-                    {gate.index_name ?? '指数'} 收盘 {fmtNum(gate.close)} · MA40 {fmtNum(gate.ma40)} · MA60 {fmtNum(gate.ma60)}
+                    {gate.index_name ?? '指数'}收盘 {fmtNum(gate.close)} 点 · 40 日均线 {fmtNum(gate.ma40)} · 60 日均线 {fmtNum(gate.ma60)}（站上均线才开门）
                   </p>
                   {gate.note ? <p className="text-secondary-text">{gate.note}</p> : null}
                 </div>
@@ -167,7 +202,7 @@ const SimMethodsPage: React.FC = () => {
               {methods.b4b5 ? (
                 <div className="mt-4 grid grid-cols-3 gap-3 text-center">
                   <div className="rounded-xl border border-border/60 bg-card/50 p-3">
-                    <p className="text-xs text-secondary-text">B4/B5 成交率</p>
+                    <p className="text-xs text-secondary-text">B4/B5 买到了多少</p>
                     <p className="mt-1 text-lg font-semibold text-foreground">{fmtRate(methods.b4b5.fill_rate)}</p>
                   </div>
                   <div className="rounded-xl border border-border/60 bg-card/50 p-3">
@@ -180,12 +215,12 @@ const SimMethodsPage: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <p className="mt-3 text-xs text-secondary-text">B4/B5 成交率暂无数据</p>
+                <p className="mt-3 text-xs text-secondary-text">B4/B5 两种打法暂无成交数据（还没买到过，或还没平仓）。</p>
               )}
             </SectionCard>
 
             <SectionCard title="方法候选" subtitle="各方法当日候选名单（只展示，不自动下单）">
-              {candidatesByMethod.length === 0 ? <EmptyLine text="暂无方法候选" /> : (
+              {candidatesByMethod.length === 0 ? <EmptyLine text="今天各方法暂无候选股票（门关时本来就不选股）。" /> : (
                 <div className="flex flex-col gap-3">
                   {candidatesByMethod.map(([method, list]) => (
                     <div key={method} className="rounded-xl border border-border/60 bg-card/50 p-3">
@@ -206,6 +241,8 @@ const SimMethodsPage: React.FC = () => {
             </SectionCard>
           </div>
         ) : null}
+        </>
+        )}
       </div>
     </AppPage>
   );

@@ -276,11 +276,20 @@ export const BacktestQuantInsights: React.FC<BacktestQuantInsightsProps> = ({
         </button>
       </div>
 
+      <p className="mt-2 text-xs leading-5 text-secondary-text">
+        这一块是专业指标（获利因子、夏普等），平时不用看；想看再点下面「展开详情」。
+        下面「按操作建议胜率分布」是说：AI 给出观望、减仓、买入等不同建议时，各自后来赚钱的比例。
+      </p>
+
       {!collapsed && (
         <div className="mt-3 space-y-3">
           {hasQuantSamples && quant ? (
-            <>
-              <p className="text-xs text-secondary-text">{sampleMethodNote}</p>
+            <details>
+              <summary className="cursor-pointer text-xs font-medium text-secondary-text hover:text-foreground">
+                展开详情：获利因子、夏普、最大回撤等专业指标（平时不用看）
+              </summary>
+              <div className="mt-3 space-y-3">
+              <p className="text-xs text-secondary-text">算法说明（专业口径）：{sampleMethodNote}</p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
                 <div className="rounded-xl border border-white/10 bg-surface-elevated/45 px-3 py-2">
                   <div className="text-[11px] text-muted-text">{qt.cumulativeReturn}</div>
@@ -388,7 +397,7 @@ export const BacktestQuantInsights: React.FC<BacktestQuantInsightsProps> = ({
                             key={reason}
                             className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-background/40 px-2 py-0.5 text-[11px] text-secondary-text"
                           >
-                            <span>{qt.exitReasons[reason] ?? reason}</span>
+                            <span>{qt.exitReasons[reason] ?? '其他原因'}</span>
                             <span className="font-mono font-semibold text-foreground">{count}</span>
                           </span>
                         ))}
@@ -397,17 +406,22 @@ export const BacktestQuantInsights: React.FC<BacktestQuantInsightsProps> = ({
                   )}
                 </div>
               </div>
-            </>
+              </div>
+            </details>
           ) : (
             <div className="flex items-center gap-2 rounded-xl border border-dashed border-white/15 bg-surface-elevated/30 px-3 py-2 text-xs text-muted-text">
               <ShieldAlert className="h-4 w-4 flex-shrink-0 text-warning" />
-              <span>{qt.legacyMetricsHint}</span>
+              <span>专业指标还没算出来，不影响看上面的方向准确率和胜率。{qt.legacyMetricsHint}</span>
             </div>
           )}
 
           {adviceRows.length > 0 && (
             <div className="rounded-xl border border-white/10 bg-surface-elevated/35 p-2.5">
-              <div className="mb-2 text-[11px] font-medium text-muted-text">{qt.adviceBreakdownTitle}</div>
+              <div className="mb-1 text-[11px] font-medium text-muted-text">{qt.adviceBreakdownTitle}</div>
+              <p className="mb-2 text-[11px] leading-4 text-muted-text">
+                每一行是一种建议（比如观望、减仓）：百分比是这种建议后来赚钱的比例，
+                后面的三个数依次是赚钱 / 亏钱 / 没涨没跌的次数。观望时本来就不买，所以观望的胜率低不代表判断错。
+              </p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 {adviceRows.map((row) => (
                   <div
@@ -422,7 +436,7 @@ export const BacktestQuantInsights: React.FC<BacktestQuantInsightsProps> = ({
                         {row.winRatePct != null ? `${row.winRatePct.toFixed(1)}%` : '--'}
                       </span>
                       <span className="text-[11px] text-muted-text">
-                        {row.win}/{row.loss}/{row.neutral}
+                        赚 {row.win} / 亏 {row.loss} / 平 {row.neutral}
                       </span>
                     </div>
                   </div>

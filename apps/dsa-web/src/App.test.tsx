@@ -29,7 +29,7 @@ vi.mock('./stores/agentChatStore', () => ({
 }));
 
 vi.mock('./api/fork3', () => ({
-  fork3Api: { getHomeSetting },
+  fork3Api: { getHomeSetting, getOverview: vi.fn().mockResolvedValue({ completeness: { items: [] } }) },
 }));
 
 vi.mock('./pages/fork3/OverviewPage', () => ({
@@ -40,8 +40,8 @@ vi.mock('./pages/fork3/SimMethodsPage', () => ({
   default: () => <div data-testid="sim-page">Sim</div>,
 }));
 
-vi.mock('./pages/fork3/SecurityPage', () => ({
-  default: () => <div data-testid="security-page">Security</div>,
+vi.mock('./pages/fork3/AiComparePage', () => ({
+  default: () => <div data-testid="ai-compare-page">AI compare</div>,
 }));
 
 vi.mock('./pages/HomePage', () => ({
@@ -214,24 +214,22 @@ describe('App routing behavior', () => {
     expect(window.location.pathname + window.location.search + window.location.hash).toBe('/');
   });
 
-  it('routes /usage to the token usage page after auth is ready', async () => {
+  it('redirects /usage to settings usage section', async () => {
     window.history.pushState({}, '', '/usage');
 
     render(<App />);
 
-    expect(await screen.findByTestId('token-usage-page')).toBeInTheDocument();
-    expect(setCurrentRoute).toHaveBeenCalledWith('/usage');
-    expect(screen.queryByTestId('home-page')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('settings-page')).toBeInTheDocument();
+    expect(window.location.pathname + window.location.hash).toBe('/settings#usage');
   });
 
-  it('routes /decision-signals to the AI signals page after auth is ready', async () => {
+  it('redirects /decision-signals to AI compare', async () => {
     window.history.pushState({}, '', '/decision-signals');
 
     render(<App />);
 
-    expect(await screen.findByTestId('decision-signals-page')).toBeInTheDocument();
-    expect(setCurrentRoute).toHaveBeenCalledWith('/decision-signals');
-    expect(screen.queryByTestId('home-page')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('ai-compare-page')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/ai-compare');
   });
 
   it('routes /data to the data capability page after auth is ready', async () => {
@@ -271,7 +269,7 @@ describe('App routing behavior', () => {
       expect(screen.getByRole('button', { name: '返回首页' })).toBeInTheDocument();
 
       chatPageShouldThrow.value = false;
-      fireEvent.click(screen.getByRole('link', { name: '持仓' }));
+      fireEvent.click(screen.getAllByRole('link', { name: '持仓' })[0]);
 
       expect(await screen.findByTestId('portfolio-page')).toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: '页面加载失败' })).not.toBeInTheDocument();
@@ -303,6 +301,7 @@ describe('App routing behavior', () => {
     second.unmount();
     window.history.pushState({}, '', '/security');
     render(<App />);
-    expect(await screen.findByTestId('security-page')).toBeInTheDocument();
+    expect(await screen.findByTestId('settings-page')).toBeInTheDocument();
+    expect(window.location.pathname + window.location.hash).toBe('/settings#security');
   });
 });

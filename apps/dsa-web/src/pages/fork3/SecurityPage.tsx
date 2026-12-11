@@ -90,7 +90,7 @@ const ApiKeysSection: React.FC = () => {
   };
 
   return (
-    <SectionCard title="API 密钥" subtitle="给 Muse 等外部程序调用接口用。read 只能读，write 还能写数据、触发分析。明文只在生成时显示一次。">
+    <SectionCard title="API 密钥" subtitle="给 Muse 等外部程序调用接口用。「只读」只能看数据，「可写」还能写数据、触发分析。密钥明文只在生成时显示一次。">
       {error ? <InlineAlert variant="danger" title="操作失败" message={error} className="mb-3" /> : null}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -102,8 +102,8 @@ const ApiKeysSection: React.FC = () => {
           value={scope}
           onChange={(v) => setScope(v as Fork3ApiKeyScope)}
           options={[
-            { value: 'read', label: 'read（只读）' },
-            { value: 'write', label: 'write（可写）' },
+            { value: 'read', label: '只读（只能看）' },
+            { value: 'write', label: '可写（能写数据）' },
           ]}
           className="sm:w-44"
         />
@@ -114,7 +114,7 @@ const ApiKeysSection: React.FC = () => {
 
       {created ? (
         <div className="mt-4 rounded-xl border border-warning/40 bg-warning/10 p-4">
-          <p className="text-sm font-medium text-foreground">新密钥「{created.name}」（{created.scope}）已生成，请立即保存——关闭后无法再查看明文。</p>
+          <p className="text-sm font-medium text-foreground">新密钥「{created.name}」（{created.scope === 'write' ? '可写' : '只读'}）已生成，请立即保存——关闭后无法再查看明文。</p>
           <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
             <code className="min-w-0 flex-1 break-all rounded-lg bg-card px-3 py-2 text-sm text-foreground">{created.api_key}</code>
             <CopyButton text={created.api_key} label="复制密钥" />
@@ -143,7 +143,7 @@ const ApiKeysSection: React.FC = () => {
                 <tr key={String(k.id)} className="border-b border-border/40">
                   <td className="py-2 pr-3 font-medium text-foreground">{k.name}</td>
                   <td className="py-2 pr-3"><code className="text-xs">{k.prefix}…</code></td>
-                  <td className="py-2 pr-3"><Badge variant={k.scope === 'write' ? 'warning' : 'info'}>{k.scope}</Badge></td>
+                  <td className="py-2 pr-3"><Badge variant={k.scope === 'write' ? 'warning' : 'info'}>{k.scope === 'write' ? '可写' : '只读'}</Badge></td>
                   <td className="py-2 pr-3 text-secondary-text">{k.created_at ?? '—'}</td>
                   <td className="py-2 pr-3 text-secondary-text">{k.last_used_at ?? '从未使用'}</td>
                   <td className="py-2">
@@ -548,18 +548,24 @@ const HoldingPlansSection: React.FC = () => {
   );
 };
 
+/** 安全与 API 的全部内容区块：设置页内嵌与 /security 独立页共用。 */
+export const SecuritySections: React.FC = () => (
+  <div className="flex flex-col gap-4">
+    <ApiKeysSection />
+    <TotpSection />
+    <HomeSettingSection />
+    <HoldingPlansSection />
+  </div>
+);
+
 const SecurityPage: React.FC = () => (
   <AppPage>
     <div className="flex flex-col gap-4">
       <PageHeader
-        eyebrow="Fork3 安全与 API"
         title="安全与 API"
-        description="API 密钥、Authenticator 二次验证、默认首页与持仓计划都在这里维护。"
+        description="API 密钥、Authenticator 二次验证、默认首页与持仓计划都在这里维护（也可在「设置」页里打开）。"
       />
-      <ApiKeysSection />
-      <TotpSection />
-      <HomeSettingSection />
-      <HoldingPlansSection />
+      <SecuritySections />
     </div>
   </AppPage>
 );

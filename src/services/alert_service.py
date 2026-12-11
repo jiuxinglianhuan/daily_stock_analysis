@@ -130,6 +130,9 @@ class AlertService:
 
         merged = self._serialize_rule_base(row)
         merged.update(payload)
+        if payload.get("channels") is None:
+            # 未显式改渠道：notification_policy 已带原 channels，不重复校验/合并
+            merged["channels"] = None
         fields = self._normalize_rule_payload(merged, source=merged.get("source") or "api")
         updated = self.repo.update_rule(rule_id, fields)
         if updated is None:
@@ -917,7 +920,9 @@ class AlertService:
             "enabled": bool(payload.get("enabled", True)),
             "source": str(source or "api")[:16],
             "cooldown_policy": self._dump_json_or_none(payload.get("cooldown_policy")),
-            "notification_policy": self._dump_json_or_none(payload.get("notification_policy")),
+            "notification_policy": self._dump_json_or_none(
+                self._merge_channels(payload.get("notification_policy"),
+                                     payload.get("channels"))),
         }
 
     def _validate_rule_update_payload(self, payload: Dict[str, Any]) -> None:
@@ -1174,6 +1179,26 @@ class AlertService:
         canonical_params = json.dumps(parameters or {}, ensure_ascii=False, sort_keys=True)
         return f"{target_scope}:{target}:{alert_type}:{canonical_params}"
 
+    @staticmethod
+    def _merge_channels(notification_policy: Any, channels: Any) -> Any:
+        """fork3.1: channels 并入 notification_policy.channels；非法渠道报错。"""
+        if channels is None:
+            return notification_policy
+        from src.fork3.notify_channels import validate_channels
+
+        try:
+            clean = validate_channels(channels)
+        except ValueError as exc:
+            raise AlertServiceError(str(exc)) from exc
+        policy = dict(notification_policy) if isinstance(notification_policy, dict) else {}
+        policy["channels"] = clean
+        return policy
+
+    def _channels_of(self, raw_policy: Any) -> list:
+        policy = self._load_json(raw_policy, default=None)
+        channels = policy.get("channels") if isinstance(policy, dict) else None
+        return [str(c) for c in channels] if isinstance(channels, list) else []
+
     def _serialize_rule(self, row: AlertRuleRecord) -> Dict[str, Any]:
         data = self._serialize_rule_base(row)
         cooldown_summary = self._cooldown_summary_for_rule(row)
@@ -1197,6 +1222,7 @@ class AlertService:
             "source": row.source,
             "cooldown_policy": self._load_json(row.cooldown_policy, default=None),
             "notification_policy": self._load_json(row.notification_policy, default=None),
+            "channels": self._channels_of(row.notification_policy),
             "created_at": row.created_at.isoformat() if row.created_at else None,
             "updated_at": row.updated_at.isoformat() if row.updated_at else None,
         }

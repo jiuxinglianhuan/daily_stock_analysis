@@ -23,6 +23,7 @@ FEED_TYPES = {
     "financials",
     "peer_snapshot",
     "method_signals",
+    "method",
 }
 
 # 缺省有效期（天）
@@ -36,6 +37,7 @@ _DEFAULT_TTL_DAYS = {
     "financials": 30,
     "peer_snapshot": 2,
     "method_signals": 3,
+    "method": 365,
 }
 
 
@@ -59,6 +61,7 @@ def put_feed_items(items: list[dict[str, Any]]) -> dict:
     """批量写入喂入条目，返回 {accepted, rejected:[{index,error}]}。"""
     accepted = 0
     rejected: list[dict] = []
+    method_updates: list[dict] = []
     now = _now()
     with connect() as conn:
         for idx, item in enumerate(items or []):
@@ -66,6 +69,28 @@ def put_feed_items(items: list[dict[str, Any]]) -> dict:
             if ftype not in FEED_TYPES:
                 rejected.append({"index": idx, "error": f"unknown type: {ftype}"})
                 continue
+            # 方法库条目先校验，非法直接拒绝（不落 feed、不静默丢弃）
+            method_data = None
+            if ftype == "method":
+                from src.fork3.methods import METHOD_STATUSES
+
+                raw_payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
+                method_data = {
+                    key: raw_payload.get(key, item.get(key))
+                    for key in ("name", "status", "description", "candidates", "updated_at")
+                }
+                if not str(method_data.get("name") or "").strip():
+                    rejected.append({"index": idx, "error": "方法条目缺少 name（方法名）"})
+                    continue
+                status = method_data.get("status")
+                if status is not None and str(status).strip() not in METHOD_STATUSES:
+                    rejected.append({"index": idx, "error":
+                                     f"方法状态只能是 {'/'.join(METHOD_STATUSES)}，收到：{status!r}"})
+                    continue
+                if method_data.get("candidates") is not None and \
+                        not isinstance(method_data["candidates"], list):
+                    rejected.append({"index": idx, "error": "方法 candidates 应为列表"})
+                    continue
             published_at = str(item.get("published_at") or now.isoformat())
             expires_at = str(item.get("expires_at") or "")
             if not expires_at:
@@ -73,6 +98,9 @@ def put_feed_items(items: list[dict[str, Any]]) -> dict:
                 base = _parse_dt(published_at) or now
                 expires_at = (base + timedelta(days=ttl)).isoformat()
             payload = item.get("payload")
+            if ftype == "method" and method_data is not None:
+                payload = {**(payload if isinstance(payload, dict) else {}),
+                           **{k: v for k, v in method_data.items() if v is not None}}
             if not isinstance(payload, dict):
                 payload = {}
                 # 顶层常用字段并入 payload，方便消费端统一读取
@@ -97,6 +125,8 @@ def put_feed_items(items: list[dict[str, Any]]) -> dict:
                 ),
             )
             accepted += 1
+            if ftype == "method" and method_data is not None:
+                method_updates.append(method_data)
             # 商品价格同步落 commodity 表，供报告段落与周涨跌计算
             if ftype == "commodity_price":
                 symbol = str(item.get("symbol") or payload.get("symbol") or "")
@@ -119,6 +149,15 @@ def put_feed_items(items: list[dict[str, Any]]) -> dict:
                     "updated_at=excluded.updated_at",
                     (date, json.dumps(payload, ensure_ascii=False), now.isoformat()),
                 )
+    # 方法库落表放在 feed 事务提交之后，避免同库嵌套写锁
+    if method_updates:
+        from src.fork3.methods import upsert_method
+
+        for data in method_updates:
+            upsert_method(data.get("name"), status=data.get("status"),
+                          description=data.get("description"),
+                          candidates=data.get("candidates"),
+                          updated_at=data.get("updated_at"))
     return {"accepted": accepted, "rejected": rejected}
 
 

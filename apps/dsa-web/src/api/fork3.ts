@@ -43,6 +43,7 @@ export type Fork3Holding = {
 export type Fork3LedgerRecent = {
   date: string;
   code: string;
+  name?: string | null;
   dsa_verdict: string | null;
   dsa_score: number | null;
   claude_view: string | null;
@@ -106,7 +107,41 @@ export type Fork3Peers = {
   relative_strength: number | null;
 };
 
+export type Fork3RealAccount = {
+  total_assets?: number | null;
+  total_equity?: number | null;
+  market_value?: number | null;
+  cash?: number | null;
+  available_cash?: number | null;
+  frozen_cash?: number | null;
+  profit?: number | null;
+  profit_pct?: number | null;
+  today_profit?: number | null;
+  position_pct?: number | null;
+  cash_pct?: number | null;
+};
+
+export type Fork3SimSummary = {
+  accounts_count?: number | null;
+  count?: number | null;
+  principal?: number | null;
+  equity?: number | null;
+  total_equity?: number | null;
+  cash?: number | null;
+  market_value?: number | null;
+  pnl?: number | null;
+  profit?: number | null;
+  pnl_pct?: number | null;
+  profit_pct?: number | null;
+  today_pnl?: number | null;
+  error?: string | null;
+};
+
 export type Fork3Overview = {
+  holdings_totals?: { market_value?: number | null; profit?: number | null; cash?: number | null; equity?: number | null } | null;
+  real_account?: Fork3RealAccount | null;
+  sim?: Fork3SimSummary | null;
+  sim_summary?: Fork3SimSummary | null;
   date: string | null;
   reports_summary: Fork3ReportSummary[];
   holdings: Fork3Holding[];
@@ -119,19 +154,49 @@ export type Fork3Overview = {
 };
 
 export type Fork3SimAccount = {
-  id: number | string;
+  id?: number | string;
   name: string;
-  equity: number | null;
-  principal: number | null;
-  profit: number | null;
-  profit_pct: number | null;
-  positions_count: number | null;
+  display?: string | null;
+  display_name?: string | null;
+  equity?: number | null;
+  principal?: number | null;
+  cash?: number | null;
+  market_value?: number | null;
+  profit?: number | null;
+  pnl?: number | null;
+  profit_pct?: number | null;
+  pnl_pct?: number | null;
+  positions_count?: number | null;
+  status?: string | null;
 };
 
 export type Fork3SimOverview = {
   accounts: Fork3SimAccount[];
-  total: { equity: number | null; principal: number | null; profit: number | null; profit_pct: number | null };
-  error: string | null;
+  total: {
+    equity?: number | null; principal?: number | null; cash?: number | null;
+    market_value?: number | null; profit?: number | null; pnl?: number | null;
+    profit_pct?: number | null; pnl_pct?: number | null;
+    accounts_count?: number | null; count?: number | null;
+  };
+  error?: string | null;
+};
+
+export type Fork3Method = {
+  code?: string | null;
+  name: string;
+  status?: string | null;
+  description?: string | null;
+  updated_at?: string | null;
+  candidates?: Array<{ code?: string; name?: string; note?: string } | string> | null;
+  [key: string]: unknown;
+};
+
+export type Fork3NotifyChannel = {
+  id: string;
+  name?: string | null;
+  enabled?: boolean;
+  configured?: boolean;
+  [key: string]: unknown;
 };
 
 export type Fork3SimMethods = {
@@ -187,6 +252,34 @@ export const fork3Api = {
     const { data } = await apiClient.get<Fork3Overview>(`${BASE}/overview`, {
       params: date ? { date } : undefined,
     });
+    // 后端契约：真实汇总在 holdings_totals，模拟汇总单独走 sim/overview。
+    // 在接口层合成页面用的 real_account / sim_summary，真实与模拟永不相加。
+    if (!data.real_account && data.holdings_totals) {
+      const t = data.holdings_totals;
+      data.real_account = {
+        total_assets: t.equity ?? null,
+        market_value: t.market_value ?? null,
+        cash: t.cash ?? null,
+        profit: t.profit ?? null,
+        position_pct: t.equity && t.market_value != null ? (t.market_value / t.equity) * 100 : null,
+        cash_pct: t.equity && t.cash != null ? (t.cash / t.equity) * 100 : null,
+      };
+    }
+    if (!data.sim_summary && !data.sim) {
+      try {
+        const sim = await fork3Api.getSimOverview();
+        data.sim_summary = {
+          accounts_count: sim.accounts?.length ?? null,
+          principal: sim.total?.principal ?? null,
+          equity: sim.total?.equity ?? null,
+          pnl: sim.total?.pnl ?? sim.total?.profit ?? null,
+          pnl_pct: sim.total?.pnl_pct ?? sim.total?.profit_pct ?? null,
+          error: sim.error ?? null,
+        };
+      } catch {
+        data.sim_summary = { error: '模拟盘数据暂时读不到，可到模拟盘页重试' };
+      }
+    }
     return data;
   },
 
@@ -259,6 +352,40 @@ export const fork3Api = {
 
   async saveHomeSetting(defaultHome: Fork3DefaultHome): Promise<{ ok: boolean }> {
     const { data } = await apiClient.put<{ ok: boolean }>(`${BASE}/settings/home`, { default_home: defaultHome });
+    return data;
+  },
+
+  async getMethods(): Promise<{ methods: Fork3Method[] }> {
+    const { data } = await apiClient.get<{ methods: Fork3Method[] }>(`${BASE}/methods`);
+    const list = Array.isArray(data?.methods) ? data.methods : [];
+    // 后端以 name 为方法代号，前端卡片用 code 展示。
+    return { methods: list.map((m) => ({ ...m, code: m.code ?? m.name })) };
+  },
+
+  async createMethod(method: { code?: string; name: string; status?: string; description?: string }): Promise<unknown> {
+    const { data } = await apiClient.post(`${BASE}/methods`, {
+      name: method.code || method.name,
+      status: method.status,
+      description: method.description || method.name,
+    });
+    return data;
+  },
+
+  /** 通知渠道：后端 GET /notify/channels 返回 {channels:{bark:{enabled,configured},...}}。 */
+  async getNotifyChannels(): Promise<unknown> {
+    const { data } = await apiClient.get(`${BASE}/notify/channels`);
+    return data;
+  },
+
+  async saveNotifyChannels(channels: Array<{ id: string; enabled: boolean }>): Promise<unknown> {
+    const body: Record<string, boolean> = {};
+    channels.forEach((c) => { body[c.id] = c.enabled; });
+    const { data } = await apiClient.put(`${BASE}/notify/channels`, { channels: body });
+    return data;
+  },
+
+  async testNotifyChannel(channel: string): Promise<unknown> {
+    const { data } = await apiClient.post(`${BASE}/notify/test`, { channel });
     return data;
   },
 };

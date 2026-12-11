@@ -56,7 +56,7 @@ function phaseLabel(row: BacktestResultItem, language: UiLanguage): string {
       .replace('市场阶段：', '')
       .replace('Market phase: ', '');
   }
-  return (row.marketPhase ? BACKTEST_PHASE_LABELS[language][row.marketPhase] : undefined) || row.marketPhase || '--';
+  return (row.marketPhase ? BACKTEST_PHASE_LABELS[language][row.marketPhase] : undefined) || '--';
 }
 
 function normalizeBacktestCode(value: string): string | undefined {
@@ -95,7 +95,7 @@ function outcomeBadge(outcome: string | undefined, language: UiLanguage) {
     case 'neutral':
       return <Badge variant="warning">{labels.neutral}</Badge>;
     default:
-      return <Badge variant="default">{outcome}</Badge>;
+      return <Badge variant="default">结果不明</Badge>;
   }
 }
 
@@ -119,7 +119,7 @@ function statusBadge(status: string, language: UiLanguage) {
     case 'error':
       return <Badge variant="danger">{labels.error}</Badge>;
     default:
-      return <Badge variant="default">{status}</Badge>;
+      return <Badge variant="default">状态不明</Badge>;
   }
 }
 
@@ -175,10 +175,13 @@ function boolIcon(value: boolean | null | undefined, text: BacktestText) {
 
 // ============ Metric Row ============
 
-const MetricRow: React.FC<{ label: string; value: string; accent?: boolean }> = ({ label, value, accent }) => (
-  <div className="backtest-metric-row">
-    <span className="label">{label}</span>
-    <span className={`value ${accent ? 'accent' : ''}`}>{value}</span>
+const MetricRow: React.FC<{ label: string; value: string; accent?: boolean; hint?: string }> = ({ label, value, accent, hint }) => (
+  <div>
+    <div className="backtest-metric-row">
+      <span className="label">{label}</span>
+      <span className={`value ${accent ? 'accent' : ''}`}>{value}</span>
+    </div>
+    {hint ? <p className="pb-1 text-[11px] leading-4 text-muted-text">{hint}</p> : null}
   </div>
 );
 
@@ -208,34 +211,37 @@ const PerformanceCard: React.FC<{ metrics: PerformanceMetrics; title: string; la
       <div className="mb-3">
         <span className="label-uppercase">{title}</span>
       </div>
-      <MetricRow label={text.directionAccuracy} value={pct(metrics.directionAccuracyPct)} accent />
-      <MetricRow label={text.winRate} value={pct(metrics.winRatePct)} accent />
-      <MetricRow label={text.avgSimulatedReturn} value={pct(metrics.avgSimulatedReturnPct)} />
-      <MetricRow label={text.avgStockReturn} value={pct(metrics.avgStockReturnPct)} />
-      <MetricRow label={text.stopLossTriggerRate} value={pct(metrics.stopLossTriggerRate)} />
-      <MetricRow label={text.takeProfitTriggerRate} value={pct(metrics.takeProfitTriggerRate)} />
-      <MetricRow label={text.avgDaysToFirstHit} value={metrics.avgDaysToFirstHit != null ? metrics.avgDaysToFirstHit.toFixed(1) : '--'} />
+      <MetricRow label={text.directionAccuracy} value={pct(metrics.directionAccuracyPct)} accent hint="AI 说涨就涨、说跌就跌的比例，越高说明方向判断越准。" />
+      <MetricRow label={text.winRate} value={pct(metrics.winRatePct)} accent hint="照着 AI 判断模拟买卖，最后赚钱的次数占比。" />
+      <MetricRow label="平均收益" value={pct(metrics.avgSimulatedReturnPct)} hint="每次照着判断模拟买卖，平均赚（或亏）多少。" />
       <div className="backtest-metric-footer">
-        <span className="text-xs text-muted-text">{text.evaluationCount}</span>
+        <span className="text-xs text-muted-text">一共检验了多少次判断</span>
         <span className="text-xs text-secondary-text font-mono">
           {Number(metrics.completedCount)} / {Number(metrics.totalEvaluations)}
         </span>
       </div>
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-text">{text.outcomeSummary}</span>
-        <span className="text-xs font-mono">
-          <span className="text-success">{metrics.winCount}</span>
-          {' / '}
-          <span className="text-danger">{metrics.lossCount}</span>
-          {' / '}
-          <span className="text-warning">{metrics.neutralCount}</span>
-        </span>
-      </div>
-      {phaseText ? (
-        <div className="mt-3 border-t border-white/10 pt-2 text-xs text-muted-text">
-          {formatUiText(text.phaseDistribution, { text: phaseText })}
+      <p className="text-xs text-secondary-text">
+        其中赚钱 <span className="font-mono text-success">{metrics.winCount}</span> 次、
+        亏钱 <span className="font-mono text-danger">{metrics.lossCount}</span> 次、
+        没涨没跌 <span className="font-mono text-warning">{metrics.neutralCount}</span> 次。
+      </p>
+      <details className="mt-2 border-t border-white/10 pt-2">
+        <summary className="cursor-pointer text-xs font-medium text-secondary-text hover:text-foreground">
+          展开详情：止损止盈等专业指标（平时不用看）
+        </summary>
+        <div className="mt-2">
+          <MetricRow label={text.avgSimulatedReturn} value={pct(metrics.avgSimulatedReturnPct)} />
+          <MetricRow label={text.avgStockReturn} value={pct(metrics.avgStockReturnPct)} hint="不照判断、光看股票本身平均涨了多少，用来对照。" />
+          <MetricRow label={text.stopLossTriggerRate} value={pct(metrics.stopLossTriggerRate)} hint="跌到止损价被迫卖出的比例。" />
+          <MetricRow label={text.takeProfitTriggerRate} value={pct(metrics.takeProfitTriggerRate)} hint="涨到止盈价卖出的比例。" />
+          <MetricRow label={text.avgDaysToFirstHit} value={metrics.avgDaysToFirstHit != null ? metrics.avgDaysToFirstHit.toFixed(1) : '--'} hint="平均等几天才碰到止损或止盈价。" />
+          {phaseText ? (
+            <div className="mt-2 text-xs text-muted-text">
+              这些判断是在什么时候做的：{phaseText}（盘前/盘中/盘后各多少次）
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </details>
     </Card>
   );
 };
@@ -632,6 +638,11 @@ const BacktestPage: React.FC = () => {
 
   return (
     <div className="min-h-full flex flex-col rounded-[1.5rem] bg-transparent">
+      <div className="mx-3 mt-3 rounded-2xl border border-cyan/30 bg-cyan/10 px-4 py-3 text-sm leading-6 text-foreground sm:mx-4">
+        <span className="font-semibold">先说清楚这一页是干什么的：</span>
+        这是检验 AI 每天判断方向准不准的，不是我们的选股方法回测；选股方法在选股页方法库。
+        下面先看三个数就够了——方向准确率、胜率、平均收益，专业指标都收在「展开详情」里。
+      </div>
       {/* Header */}
       <header className="flex-shrink-0 border-b border-white/5 px-3 py-3 sm:px-4">
         <div className="flex max-w-5xl flex-wrap items-center gap-2">
@@ -772,8 +783,8 @@ const BacktestPage: React.FC = () => {
             <PerformanceCard metrics={overallPerf} title={text.overallPerformance} language={language} />
           ) : (
             <EmptyState
-              title={text.noMetricsTitle}
-              description={text.noMetricsDescription}
+              title="还没有检验结果"
+              description="AI 还没有攒够可以检验的历史判断，或者还没跑过检验。点上面的「运行回测」跑一次，这里就会出方向准确率和胜率。"
               className="h-full min-h-[12rem] border-dashed bg-card/45 shadow-none"
             />
           )}
@@ -802,8 +813,8 @@ const BacktestPage: React.FC = () => {
             </div>
           ) : results.length === 0 ? (
             <EmptyState
-              title={text.noResultsTitle}
-              description={text.noResultsDescription}
+              title="还没有逐条检验记录"
+              description="这里会逐条列出 AI 每天的判断和后来实际涨跌。没有记录时，先点上面的「运行回测」。"
               className="backtest-empty-state border-dashed"
               icon={(
                 <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -919,10 +930,10 @@ const BacktestPage: React.FC = () => {
                           ? ((row.minLow - entryBasis) / entryBasis) * 100
                           : null;
                         const exitReasonLabel = row.simulatedExitReason
-                          ? (qt.exitReasons[row.simulatedExitReason] ?? row.simulatedExitReason)
+                          ? (qt.exitReasons[row.simulatedExitReason] ?? '其他原因')
                           : '--';
                         const hitDetailParts = [
-                          row.firstHit ? (qt.exitReasons[row.firstHit] ?? row.firstHit) : null,
+                          row.firstHit ? (qt.exitReasons[row.firstHit] ?? '先碰到目标价') : null,
                           row.firstHitDate || null,
                           row.firstHitTradingDays != null
                             ? formatUiText(qt.daysUnit, { days: row.firstHitTradingDays })

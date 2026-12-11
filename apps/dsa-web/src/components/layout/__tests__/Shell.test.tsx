@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '../../theme/ThemeProvider';
@@ -11,6 +11,10 @@ vi.mock('../../../contexts/AuthContext', () => ({
     authEnabled: true,
     logout: mockLogout,
   }),
+}));
+
+vi.mock('../../../api/fork3', () => ({
+  fork3Api: { getOverview: vi.fn().mockResolvedValue({ completeness: { items: [] } }) },
 }));
 
 vi.mock('../../../stores/agentChatStore', () => ({
@@ -38,9 +42,9 @@ describe('Shell', () => {
   afterEach(() => {
     delete (window as { dsaDesktop?: unknown }).dsaDesktop;
   });
-  it('closes the mobile navigation drawer after choosing a route', () => {
+  it('shows mobile bottom navigation with five items and no drawer', () => {
     render(
-      <MemoryRouter initialEntries={['/chat']}>
+      <MemoryRouter initialEntries={['/alerts']}>
         <ThemeProvider>
           <Shell>
             <div>page content</div>
@@ -50,13 +54,11 @@ describe('Shell', () => {
     );
 
     expect(screen.queryByRole('dialog', { name: '导航菜单' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
-
-    const drawer = screen.getByRole('dialog', { name: '导航菜单' });
-    fireEvent.click(within(drawer).getByRole('link', { name: '回测' }));
-
-    expect(drawer).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '回测' })).toHaveAttribute('aria-current', 'page');
+    const bottom = screen.getByRole('navigation', { name: '手机底部导航' });
+    const links = within(bottom).getAllByRole('link');
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/overview', '/portfolio', '/sim', '/screening', '/alerts']);
+    expect(within(bottom).getByRole('link', { name: '告警' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: '刷新页面' })).toBeInTheDocument();
   });
 
   it('hides the desktop update entry outside Electron runtime', () => {

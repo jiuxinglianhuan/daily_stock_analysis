@@ -78,12 +78,19 @@ def market_review_summary(day: str) -> dict:
 
     breadth = latest_feed("market_breadth", date=day) or latest_feed("market_breadth")
     sector = latest_feed("sector_rankings", date=day) or latest_feed("sector_rankings")
+    reasons = []
+    if not breadth:
+        reasons.append("暂无涨跌家数数据（等待 Muse 推送 market_breadth）")
+    if not sector:
+        reasons.append("暂无板块排行数据（等待 Muse 推送 sector_rankings）")
     return {
         "date": day,
-        "breadth": breadth["payload"] if breadth else None,
-        "breadth_source": breadth["source"] if breadth else None,
-        "sector_rankings": sector["payload"] if sector else None,
-        "sector_source": sector["source"] if sector else None,
+        "empty": not breadth and not sector,
+        "breadth": breadth["payload"] if breadth else {},
+        "breadth_source": breadth["source"] if breadth else "",
+        "sector_rankings": sector["payload"] if sector else {},
+        "sector_source": sector["source"] if sector else "",
+        "reason": "；".join(reasons),
     }
 
 
@@ -91,17 +98,21 @@ def build_overview(day: Optional[str] = None) -> dict:
     from src.fork3.announcements import recent_announcements
     from src.fork3.commodity import commodity_overview
     from src.fork3.completeness import completeness_for_date
-    from src.fork3.holdings import holdings_overview
+    from src.fork3.holdings import holdings_overview_with_reason
     from src.fork3.ledger import ledger_overview
     from src.fork3.newsnow import newsnow_status
     from src.fork3.peers import peers_overview
 
     day = day or date.today().isoformat()
     codes = watchlist_codes()
+    holdings_info = holdings_overview_with_reason()
     return {
         "date": day,
         "reports_summary": reports_summary(day),
-        "holdings": holdings_overview(),
+        "holdings": holdings_info["holdings"],
+        "holdings_totals": holdings_info.get("totals") or {},
+        "holdings_reason": holdings_info["reason"],
+        "real_accounts": holdings_info["real_accounts"],
         "ledger": ledger_overview(limit=15),
         "completeness": completeness_for_date(day),
         "announcements": recent_announcements(days=3, limit=20),

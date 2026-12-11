@@ -71,7 +71,7 @@ describe('CommandPalette', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByTestId('current-route')).toHaveTextContent('/backtest');
+    expect(screen.getByTestId('current-route')).toHaveTextContent('/sim?tab=backtest');
 
     // Re-open with Cmd+K and jump to a ticker
     fireEvent.keyDown(window, { key: 'k', metaKey: true });
@@ -105,7 +105,7 @@ describe('CommandPalette', () => {
     fireEvent.change(input, { target: { value: 'backtest' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByTestId('current-route')).toHaveTextContent('/backtest');
+    expect(screen.getByTestId('current-route')).toHaveTextContent('/sim?tab=backtest');
   });
 
   it('keeps keyboard focus inside the modal and restores focus on close', () => {

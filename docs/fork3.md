@@ -63,3 +63,20 @@ peer_snapshot / method_signals。同 type+code+date 后写覆盖先写。
 
 大盘复盘上下文预生成移到个股派发前单独计时；prefetch 独立预算不占执行槽；
 个股 deadline 从真正开始执行起算。修复 2026-12-11 第一只股票被单股超时误杀。
+
+## fork3.1 B版融合重构（2026-12-11）
+
+导航：侧边栏为唯一主导航（总览/持仓/模拟盘/选股/AI对照/告警 + 工具组
+问股/数据健康/设置 + 退出），顶栏只放搜索/刷新/数据状态/日期，手机底部
+导航 5 项；语言选项取消（默认中文），主题与安全与 API 收进设置。
+真实与模拟严格分区、永不相加：portfolio 账户新增 kind（real/sim）列，
+总览真实区只读 real 账户且防双算（avg 摊薄优先），中文名必带。
+持仓计划触发点接受 price 或 price_low/price_high，非法返回 422 中文错误，
+不再静默丢弃。模拟盘代理以 Bearer 鉴权直连账本 /api/accounts，失败返回
+结构化中文错误可重试；回测并入模拟盘页签并大白话说明。选股页方法库
+置顶（GET/POST /api/v1/fork3/methods，种子 M12/M26/G40P5/B4/B5/B6/B7/
+PH1/OV1/DP20 模拟验证中）。通知渠道选择 Bark/邮件/PushPlus
+（GET/PUT /api/v1/fork3/notify/channels、POST /notify/test，告警规则可带
+channels 字段）。完整度/大盘复盘/报告摘要空状态结构化（empty+reason）。
+Docker 镜像：push 到 main 自动构建推送 latest + v3.36.0-fork31
+（纯文档变更不构建），手动触发仍可指定标签。

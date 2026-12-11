@@ -5,6 +5,9 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional
 
+# fork3.1: 告警通知渠道（存 notification_policy.channels，不改表结构）
+NotifyChannelValue = Literal["bark", "email", "pushplus"]
+
 from pydantic import BaseModel, Field
 
 from api.v1.schemas.history import AnalysisContextPackOverview
@@ -27,6 +30,7 @@ class AlertRuleCreateRequest(BaseModel):
     enabled: bool = True
     cooldown_policy: Optional[Dict[str, Any]] = None
     notification_policy: Optional[Dict[str, Any]] = None
+    channels: Optional[List[NotifyChannelValue]] = None
 
 
 class AlertRuleUpdateRequest(BaseModel):
@@ -39,6 +43,7 @@ class AlertRuleUpdateRequest(BaseModel):
     enabled: Optional[bool] = None
     cooldown_policy: Optional[Dict[str, Any]] = None
     notification_policy: Optional[Dict[str, Any]] = None
+    channels: Optional[List[NotifyChannelValue]] = None
 
 
 class AlertRuleItem(BaseModel):
@@ -53,6 +58,7 @@ class AlertRuleItem(BaseModel):
     source: str
     cooldown_policy: Optional[Dict[str, Any]] = None
     notification_policy: Optional[Dict[str, Any]] = None
+    channels: List[str] = Field(default_factory=list)
     last_triggered_at: Optional[str] = None
     cooldown_until: Optional[str] = None
     cooldown_active: Optional[bool] = None

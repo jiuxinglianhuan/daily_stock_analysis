@@ -565,7 +565,7 @@ describe('BacktestPage', () => {
     render(<BacktestPage />);
 
     expect(await screen.findByText('Initial metrics unavailable')).toBeInTheDocument();
-    expect(screen.getByText('暂无结果')).toBeInTheDocument();
+    expect(screen.getByText('还没有逐条检验记录')).toBeInTheDocument();
     expect(consoleErrorSpy).toHaveBeenCalled();
   });
 

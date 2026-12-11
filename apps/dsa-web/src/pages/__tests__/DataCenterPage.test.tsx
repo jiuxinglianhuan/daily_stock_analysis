@@ -118,13 +118,14 @@ describe('DataCenterPage', () => {
   it('renders the canonical overview without requesting or exposing configuration values', async () => {
     render(<MemoryRouter><DataCenterPage /></MemoryRouter>);
 
-    expect(await screen.findByRole('heading', { name: '数据中心' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '数据健康' })).toBeInTheDocument();
     expect(getOverview).toHaveBeenCalledTimes(1);
     expect(screen.getByText('AkShare')).toBeInTheDocument();
     expect(screen.getByText('screening.snapshot')).toBeInTheDocument();
-    expect(screen.getByText('cn: tencent / us: yfinance')).toBeInTheDocument();
-    expect(screen.getByText('cn: efinance')).toBeInTheDocument();
-    expect(screen.getAllByText('screening_health_unknown', { exact: false })).toHaveLength(2);
+    expect(screen.getByText('A股：tencent；美股：yfinance')).toBeInTheDocument();
+    expect(screen.getByText('A股：efinance')).toBeInTheDocument();
+    expect(screen.getAllByText('选股数据的健康状态还没检测', { exact: false }).length).toBeGreaterThan(0);
+    expect(screen.queryByText('screening_health_unknown', { exact: false })).not.toBeInTheDocument();
     expect(screen.getByText('tencent → akshare')).toBeInTheDocument();
     expect(screen.queryByText(/API[_ ]?KEY/i)).not.toBeInTheDocument();
   });
@@ -133,7 +134,7 @@ describe('DataCenterPage', () => {
     render(<MemoryRouter><DataCenterPage /></MemoryRouter>);
 
     const row = (await screen.findByText('screening.snapshot')).closest('tr');
-    expect(row).toHaveTextContent('unknown');
+    expect(row).toHaveTextContent('未检测');
     expect(row).not.toHaveTextContent('ok');
   });
 

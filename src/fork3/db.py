@@ -140,12 +140,62 @@ _DDL = [
         updated_at TEXT NOT NULL DEFAULT ''
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS fork3_account_kind (
+        account_id INTEGER PRIMARY KEY,
+        kind TEXT NOT NULL DEFAULT 'real',
+        note TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL DEFAULT ''
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS fork3_methods (
+        name TEXT PRIMARY KEY,
+        status TEXT NOT NULL DEFAULT '模拟验证中',
+        description TEXT NOT NULL DEFAULT '',
+        candidates_json TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL DEFAULT ''
+    )
+    """,
 ]
 
 
 def database_path() -> Path:
     raw = os.getenv("DATABASE_PATH", "./data/stock_analysis.db")
     return Path(raw).expanduser()
+
+
+_SIM_MARKERS = ("模拟", "虚拟", "sim", "paper")
+
+
+def ensure_account_kind_column(conn: sqlite3.Connection) -> None:
+    """portfolio_accounts.kind 安全迁移（幂等，可重复调用）。
+
+    规则：表不存在则跳过（上游建表后下次调用再补）；缺列时
+    ALTER ADD kind TEXT NOT NULL DEFAULT 'real'，随后一次性回填：
+    名称/broker 含 模拟/虚拟/sim/paper 的存量账户标 'sim'，其余
+    （含「真实持仓」）保持 'real'；fork3_account_kind 人工覆盖最后
+    生效。列已存在时不按名称重刷，避免覆盖人工标记。回滚旧镜像时
+    多一列不影响上游 ORM（未映射该列）。
+    """
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(portfolio_accounts)").fetchall()}
+    if not cols or "kind" in cols:
+        return
+    conn.execute(
+        "ALTER TABLE portfolio_accounts ADD COLUMN kind TEXT NOT NULL DEFAULT 'real'")
+    select = ["id", "name"] + (["broker"] if "broker" in cols else [])
+    for row in conn.execute(f"SELECT {', '.join(select)} FROM portfolio_accounts").fetchall():
+        text = f"{row[1] or ''} {row[2] if 'broker' in cols else ''}".lower()
+        if any(marker in text for marker in _SIM_MARKERS):
+            conn.execute("UPDATE portfolio_accounts SET kind='sim' WHERE id=?", (row[0],))
+    try:
+        for row in conn.execute(
+                "SELECT account_id, kind FROM fork3_account_kind").fetchall():
+            if str(row[1] or "").strip().lower() in ("real", "sim"):
+                conn.execute("UPDATE portfolio_accounts SET kind=? WHERE id=?",
+                             (str(row[1]).strip().lower(), row[0]))
+    except sqlite3.Error:
+        pass
 
 
 def _ensure_schema(conn: sqlite3.Connection, path: Path) -> None:
@@ -155,6 +205,7 @@ def _ensure_schema(conn: sqlite3.Connection, path: Path) -> None:
             return
         for stmt in _DDL:
             conn.execute(stmt)
+        ensure_account_kind_column(conn)
         conn.commit()
         _initialized_paths.add(key)
 

@@ -46,6 +46,10 @@ import type {
   SystemConfigUpdateItem,
 } from '../types/systemConfig';
 import type { UiLanguage, UiTextKey } from '../i18n/uiText';
+import { SecuritySections } from './fork3/SecurityPage';
+import { ThemeToggle } from '../components/theme/ThemeToggle';
+import { NotifyChannels } from '../components/fork31/NotifyChannels';
+import TokenUsagePage from './TokenUsagePage';
 
 const LLM_CHANNEL_EDITOR_RUNTIME_KEYS = new Set([
   'LITELLM_MODEL',
@@ -818,6 +822,11 @@ const SettingsPage: React.FC = () => {
   const [llmChannelDraftItems, setLlmChannelDraftItems] = useState<SystemConfigUpdateItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [settingsMode, setSettingsMode] = useState<'all' | 'essential'>('essential');
+  // 安全与 API 已从侧边栏移到设置页内；/settings?section=security 可直达展开。
+  const [securityOpen, setSecurityOpen] = useState(
+    () => new URLSearchParams(location.search).get('section') === 'security' || location.hash === '#security',
+  );
+  const [usageOpen, setUsageOpen] = useState(() => location.hash === '#usage');
   const envBackupImportRef = useRef<HTMLInputElement | null>(null);
   const setupStatusRequestIdRef = useRef(0);
   const lastAppliedCategorySearchRef = useRef<string | null>(null);
@@ -1517,6 +1526,16 @@ const SettingsPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
+              variant={securityOpen ? 'settings-primary' : 'settings-secondary'}
+              size="sm"
+              className="px-2.5"
+              aria-expanded={securityOpen}
+              onClick={() => setSecurityOpen((prev) => !prev)}
+            >
+              安全与 API
+            </Button>
+            <Button
+              type="button"
               variant="settings-secondary"
               size="sm"
               className="px-2.5"
@@ -1631,6 +1650,43 @@ const SettingsPage: React.FC = () => {
           className="mb-4"
         />
       ) : null}
+
+      {securityOpen ? (
+        <section id="security" className="mb-4 space-y-3">
+          <div>
+            <h2 className="text-base font-semibold text-foreground">安全与 API</h2>
+            <p className="mt-0.5 text-xs text-muted-text">API 密钥、Authenticator 二次验证、默认首页与持仓计划都在这里维护。</p>
+          </div>
+          <SecuritySections />
+        </section>
+      ) : null}
+
+      <section id="appearance" className="mb-4 space-y-3">
+        <div>
+          <h2 className="text-base font-semibold text-foreground">外观</h2>
+          <p className="mt-0.5 text-xs text-muted-text">界面语言固定中文；这里选浅色、深色或跟随系统。</p>
+        </div>
+        <div className="rounded-lg border settings-border bg-card/90 px-4 py-3">
+          <ThemeToggle />
+        </div>
+      </section>
+
+      <section id="notify" className="mb-4">
+        <NotifyChannels />
+      </section>
+
+      <section id="usage" className="mb-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-foreground">用量</h2>
+            <p className="mt-0.5 text-xs text-muted-text">AI 模型调用次数和花费统计，平时不用看。</p>
+          </div>
+          <Button type="button" variant="settings-secondary" size="sm" aria-expanded={usageOpen} onClick={() => setUsageOpen((prev) => !prev)}>
+            {usageOpen ? '收起用量' : '展开用量'}
+          </Button>
+        </div>
+        {usageOpen ? <TokenUsagePage /> : null}
+      </section>
 
       {isLoading ? (
         <SettingsLoading />

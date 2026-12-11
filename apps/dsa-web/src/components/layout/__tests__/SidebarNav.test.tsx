@@ -27,15 +27,16 @@ vi.mock('../../theme/ThemeToggle', () => ({
 }));
 
 describe('SidebarNav', () => {
-  it('keeps screening directly after chat without requiring configuration', () => {
+  it('shows B-version main nav plus tools group only', () => {
     render(<MemoryRouter initialEntries={['/']}><SidebarNav /></MemoryRouter>);
 
     expect(screen.getByRole('link', { name: '选股' })).toHaveAttribute('href', '/screening');
     const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
-    expect(hrefs.slice(0, 6)).toEqual(['/overview', '/home', '/chat', '/screening', '/portfolio', '/sim']);
-    expect(screen.getByText('投研分析')).toBeInTheDocument();
-    expect(screen.getByText('组合与验证')).toBeInTheDocument();
-    expect(screen.getByText('系统')).toBeInTheDocument();
+    expect(hrefs).toEqual(['/overview', '/portfolio', '/sim', '/screening', '/ai-compare', '/alerts', '/chat', '/data', '/settings']);
+    expect(screen.getByText('工具')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '原首页' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '回测' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '用量' })).not.toBeInTheDocument();
   });
 
   it('shows the shared completion badge only when chat completion is pending', () => {
@@ -60,17 +61,15 @@ describe('SidebarNav', () => {
     expect(screen.queryByTestId('chat-completion-badge')).not.toBeInTheDocument();
   });
 
-  it('renders the collapsed theme toggle variant when the sidebar is collapsed', () => {
+  it('does not render theme or language toggles in the sidebar', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <SidebarNav collapsed />
       </MemoryRouter>,
     );
 
-    expect(mockThemeToggle).toHaveBeenCalledWith(
-      expect.objectContaining({ variant: 'nav', collapsed: true }),
-    );
-    expect(screen.getByRole('button', { name: '切换主题(折叠)' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /切换主题/ })).not.toBeInTheDocument();
+    expect(mockThemeToggle).not.toHaveBeenCalled();
   });
 
   it('renders the alerts navigation item and marks it active', () => {
@@ -87,13 +86,13 @@ describe('SidebarNav', () => {
 
   it('renders the AI signals navigation item and marks it active', () => {
     render(
-      <MemoryRouter initialEntries={['/decision-signals']}>
+      <MemoryRouter initialEntries={['/ai-compare']}>
         <SidebarNav />
       </MemoryRouter>,
     );
 
-    const signalsLink = screen.getByRole('link', { name: 'AI 建议' });
-    expect(signalsLink).toHaveAttribute('href', '/decision-signals');
+    const signalsLink = screen.getByRole('link', { name: 'AI 对照' });
+    expect(signalsLink).toHaveAttribute('href', '/ai-compare');
     expect(signalsLink).toHaveClass('font-medium');
   });
 
@@ -104,18 +103,17 @@ describe('SidebarNav', () => {
       </MemoryRouter>,
     );
 
-    const link = screen.getByRole('link', { name: '数据中心' });
+    const link = screen.getByRole('link', { name: '数据健康' });
     expect(link).toHaveAttribute('href', '/data');
     expect(link).toHaveClass('font-medium');
   });
 
-  it('keeps rail controls outside the scrollable navigation links', () => {
+  it('keeps logout outside the navigation links and nav does not scroll', () => {
     render(<MemoryRouter><SidebarNav variant="rail" /></MemoryRouter>);
 
     const nav = screen.getByRole('navigation', { name: '主导航' });
-    expect(nav).toHaveClass('min-h-0', 'overflow-y-auto');
+    expect(nav).not.toHaveClass('overflow-y-auto');
     expect(nav).not.toContainElement(screen.getByRole('button', { name: '退出' }));
-    expect(nav).not.toContainElement(screen.getByRole('button', { name: '切换主题' }));
     expect(screen.getByRole('link', { name: '设置' })).toHaveClass('shrink-0');
   });
 

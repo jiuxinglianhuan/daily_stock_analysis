@@ -1,4 +1,5 @@
 import type React from 'react';
+import { MethodLibrary } from '../components/screening/MethodLibrary';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
@@ -1696,6 +1697,13 @@ const StockScreeningPage: React.FC = () => {
       ) : null}
 
       {error ? <InlineAlert variant="danger" title={copy.requestFailed} message={error} /> : null}
+
+      <MethodLibrary />
+
+      <div>
+        <h2 className="text-base font-semibold text-foreground">热点题材与手动选股</h2>
+        <p className="mt-0.5 text-xs text-secondary-text">方法库在上面；下面是原来的热点题材和手动运行选股，排在后面不抢重心。</p>
+      </div>
 
       <section className="rounded-2xl border border-border/80 bg-card/95 p-4 shadow-soft-card">
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">

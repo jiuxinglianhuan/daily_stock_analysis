@@ -71,9 +71,11 @@ describe('fork3 pages', () => {
   it('overview renders reports, holdings, ledger, completeness and announcements', async () => {
     api.getOverview.mockResolvedValue(overviewFixture);
     wrap(<OverviewPage />);
-    expect(await screen.findByText('报告结论')).toBeInTheDocument();
-    expect(screen.getByText('持仓感知')).toBeInTheDocument();
-    expect(screen.getByText(/最近触发点/)).toBeInTheDocument();
+    expect(await screen.findByText('今日结论 · DSA vs Muse')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '真实持仓' })).toBeInTheDocument();
+    expect(screen.getByText('真钱')).toBeInTheDocument();
+    expect(screen.getByText('模拟 · 不是真钱')).toBeInTheDocument();
+    expect(screen.getAllByText(/最近触发点/).length).toBeGreaterThan(0);
     expect(screen.getByText('50.0%')).toBeInTheDocument();
     expect(screen.getByText('实测')).toBeInTheDocument();
     expect(screen.getByText('缺失')).toBeInTheDocument();
@@ -84,7 +86,7 @@ describe('fork3 pages', () => {
   it('overview shows error state with retry', async () => {
     api.getOverview.mockRejectedValue(new Error('boom'));
     wrap(<OverviewPage />);
-    expect(await screen.findByText('总览加载失败')).toBeInTheDocument();
+    expect(await screen.findByText('总览没加载出来')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
   });
 
@@ -102,7 +104,7 @@ describe('fork3 pages', () => {
       raw: null,
     });
     wrap(<SimMethodsPage />);
-    expect(await screen.findByText('账本连接异常')).toBeInTheDocument();
+    expect(await screen.findByText('模拟盘账本暂时连不上')).toBeInTheDocument();
     expect(screen.getByText('方法A')).toBeInTheDocument();
     expect(screen.getByText(/门开/)).toBeInTheDocument();
     expect(screen.getByText('80.0%')).toBeInTheDocument();

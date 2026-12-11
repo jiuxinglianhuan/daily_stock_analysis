@@ -88,6 +88,32 @@ class PeerGroupRequest(BaseModel):
     peers: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class AccountKindRequest(BaseModel):
+    kind: str
+    note: str = ""
+
+
+class MethodRequest(BaseModel):
+    name: str = ""
+    status: Optional[str] = None
+    description: Optional[str] = None
+    candidates: Optional[list[Any]] = None
+    methods: Optional[list[dict[str, Any]]] = None
+
+
+class NotifyChannelsRequest(BaseModel):
+    channels: dict[str, Any] = Field(default_factory=dict)
+
+
+class NotifyTestRequest(BaseModel):
+    channel: str = ""
+
+
+def _unprocessable(message: str) -> JSONResponse:
+    return JSONResponse(status_code=422, content={
+        "error": "validation_error", "message": message, "detail": message})
+
+
 # ---- API 密钥管理（仅会话） ----------------------------------------------
 
 @router.post("/api-keys", summary="生成 API 密钥（明文只返回一次）")
@@ -221,10 +247,31 @@ async def holding_plans():
 
 
 @router.put("/holdings/plan", summary="维护做 T 计划触发点")
+@router.post("/holdings/plan", summary="维护做 T 计划触发点（同 PUT）")
 async def holding_plan(body: HoldingPlanRequest):
     from src.fork3.holdings import upsert_plan
 
-    return upsert_plan(body.code, body.core_shares, body.active_shares, body.triggers, body.note)
+    try:
+        return upsert_plan(body.code, body.core_shares, body.active_shares, body.triggers, body.note)
+    except ValueError as exc:
+        return _unprocessable(str(exc))
+
+
+@router.get("/holdings/accounts", summary="组合账户列表（含真实/模拟标记）")
+async def holding_accounts():
+    from src.fork3.holdings import list_accounts
+
+    return list_accounts()
+
+
+@router.put("/holdings/accounts/{account_id}/kind", summary="标记账户真实/模拟")
+async def holding_account_kind(account_id: int, body: AccountKindRequest):
+    from src.fork3.holdings import set_account_kind
+
+    try:
+        return set_account_kind(account_id, body.kind, body.note)
+    except ValueError as exc:
+        return _unprocessable(str(exc))
 
 
 @router.put("/peers/group", summary="维护同行组")
@@ -306,7 +353,9 @@ async def completeness(day: str):
 async def reports_summary(day: str):
     from src.fork3.overview import reports_summary as _summary
 
-    return {"date": day, "reports": _summary(day)}
+    reports = _summary(day)
+    return {"date": day, "reports": reports, "empty": not reports,
+            "reason": "" if reports else f"{day} 暂无分析结论：当日分析未运行或尚未落库。"}
 
 
 @router.get("/market-review/{day}", summary="大盘复盘结构化（涨跌家数/板块）")
@@ -343,3 +392,59 @@ async def update_home_setting(request: Request, body: HomeSettingRequest):
 
     set_setting("default_home", body.default_home)
     return {"ok": True, "default_home": body.default_home}
+
+
+# ---- 方法库 ----------------------------------------------------------------
+
+@router.get("/methods", summary="方法库（验证状态，空库自动 seed）")
+async def methods_list():
+    from src.fork3.methods import list_methods
+
+    return list_methods()
+
+
+@router.post("/methods", summary="新增/更新方法（单条或 methods 列表，经 feed 落库）")
+async def methods_upsert(body: MethodRequest):
+    from src.fork3.feed_store import put_feed_items
+    from src.fork3.methods import list_methods
+
+    items = body.methods if body.methods else [{
+        "name": body.name, "status": body.status,
+        "description": body.description, "candidates": body.candidates,
+    }]
+    feed_items = [{"type": "method",
+                   "payload": {k: v for k, v in item.items() if v is not None}}
+                  for item in items if isinstance(item, dict)]
+    if not feed_items:
+        return _unprocessable("方法条目不能为空：请给 name 或 methods 列表")
+    result = put_feed_items(feed_items)
+    if result["rejected"]:
+        return _unprocessable(result["rejected"][0]["error"])
+    return list_methods()
+
+
+# ---- 通知渠道 --------------------------------------------------------------
+
+@router.get("/notify/channels", summary="通知渠道开关（Bark/邮件/PushPlus）")
+async def notify_channels_get():
+    from src.fork3.notify_channels import get_notify_channels
+
+    return {"channels": get_notify_channels()}
+
+
+@router.put("/notify/channels", summary="设置通知渠道开关")
+async def notify_channels_put(body: NotifyChannelsRequest):
+    from src.fork3.notify_channels import set_notify_channels
+
+    try:
+        return {"channels": set_notify_channels(body.channels)}
+    except ValueError as exc:
+        return _unprocessable(str(exc))
+
+
+@router.post("/notify/test", summary="发送渠道测试通知")
+@router.post("/notify/channels/test", summary="发送渠道测试通知（同 /notify/test）")
+async def notify_test(body: NotifyTestRequest):
+    from src.fork3.notify_channels import test_notify_channel
+
+    return test_notify_channel(body.channel)

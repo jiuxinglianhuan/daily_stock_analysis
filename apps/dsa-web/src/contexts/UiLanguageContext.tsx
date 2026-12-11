@@ -2,7 +2,7 @@ import type React from 'react';
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatUiText, UI_TEXT, type UiLanguage, type UiTextKey, type UiTextParams } from '../i18n/uiText';
 import { registerActiveTabUiLanguage, resolveActiveUiLanguage, unregisterActiveTabUiLanguage } from '../utils/format';
-import { getRuntimeInitialLanguage, getUiLanguageStorage, persistUiLanguage } from '../utils/uiLanguage';
+import { getUiLanguageStorage, persistUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../utils/uiLanguage';
 
 type UiLanguageContextValue = {
   language: UiLanguage;
@@ -19,7 +19,15 @@ const fallbackContext: UiLanguageContextValue = {
 const UiLanguageContext = createContext<UiLanguageContextValue | null>(null);
 
 export const UiLanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [language, setLanguageState] = useState<UiLanguage>(getRuntimeInitialLanguage);
+  // fork3.1：唯一用户、只用中文——默认中文且不再提供语言切换入口；
+  // 仅当本地已存有明确偏好时沿用（兼容既有测试/存量设置）。
+  const [language, setLanguageState] = useState<UiLanguage>(() => {
+    try {
+      return getUiLanguageStorage()?.getItem(UI_LANGUAGE_STORAGE_KEY) === 'en' ? 'en' : 'zh';
+    } catch {
+      return 'zh';
+    }
+  });
   const [providerId] = useState(() => Symbol('UiLanguageProvider'));
   const previousDocumentLangRef = useRef<string | null>(null);
 

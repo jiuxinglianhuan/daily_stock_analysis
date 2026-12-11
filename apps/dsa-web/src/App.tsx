@@ -20,20 +20,17 @@ import { fork3Api, type Fork3DefaultHome } from './api/fork3';
 import './App.css';
 
 const HomePage = lazy(() => import('./pages/HomePage'));
-const BacktestPage = lazy(() => import('./pages/BacktestPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const ChatPage = lazy(() => import('./pages/ChatPage'));
 const PortfolioPage = lazy(() => import('./pages/PortfolioPage'));
-const DecisionSignalsPage = lazy(() => import('./pages/DecisionSignalsPage'));
 const AlertsPage = lazy(() => import('./pages/AlertsPage'));
-const TokenUsagePage = lazy(() => import('./pages/TokenUsagePage'));
 const StockScreeningPage = lazy(() => import('./pages/StockScreeningPage'));
 const DataCenterPage = lazy(() => import('./pages/DataCenterPage'));
 const OverviewPage = lazy(() => import('./pages/fork3/OverviewPage'));
 const SimMethodsPage = lazy(() => import('./pages/fork3/SimMethodsPage'));
-const SecurityPage = lazy(() => import('./pages/fork3/SecurityPage'));
+const AiComparePage = lazy(() => import('./pages/fork3/AiComparePage'));
 
 /**
  * 根路径按 fork3 设置决定渲染总览页还是原首页。
@@ -122,17 +119,19 @@ const routeChildren = [
   { path: '/', element: <RootPage /> },
   { path: '/overview', element: <OverviewPage /> },
   { path: '/home', element: <HomePage /> },
-  { path: '/sim', element: <SimMethodsPage /> },
-  { path: '/security', element: <SecurityPage /> },
-  { path: '/chat', element: <ChatPage /> },
   { path: '/portfolio', element: <PortfolioPage /> },
-  { path: '/decision-signals', element: <DecisionSignalsPage /> },
+  { path: '/sim', element: <SimMethodsPage /> },
   { path: '/screening', element: <StockScreeningPage /> },
-  { path: '/data', element: <DataCenterPage /> },
-  { path: '/backtest', element: <BacktestPage /> },
+  { path: '/ai-compare', element: <AiComparePage /> },
   { path: '/alerts', element: <AlertsPage /> },
-  { path: '/usage', element: <TokenUsagePage /> },
+  { path: '/chat', element: <ChatPage /> },
+  { path: '/data', element: <DataCenterPage /> },
   { path: '/settings', element: <SettingsPage /> },
+  // 旧入口收纳重定向（B 版信息架构）：安全与 API、回测、用量不再占独立导航
+  { path: '/security', element: <Navigate to="/settings#security" replace /> },
+  { path: '/decision-signals', element: <Navigate to="/ai-compare" replace /> },
+  { path: '/backtest', element: <Navigate to="/sim?tab=backtest" replace /> },
+  { path: '/usage', element: <Navigate to="/settings#usage" replace /> },
   { path: '*', element: <NotFoundPage /> },
 ];
 

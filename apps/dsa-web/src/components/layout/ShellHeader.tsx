@@ -3,8 +3,6 @@ import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useUiLanguage } from '../../contexts/UiLanguageContext';
 import type { UiTextKey } from '../../i18n/uiText';
-import { UiLanguageToggle } from '../i18n/UiLanguageToggle';
-import { ThemeToggle } from '../theme/ThemeToggle';
 
 type ShellHeaderProps = {
   collapsed: boolean;
@@ -17,6 +15,7 @@ const TITLES: Record<string, { title: UiTextKey; description: UiTextKey }> = {
   '/overview': { title: 'layout.route.overview.title', description: 'layout.route.overview.description' },
   '/home': { title: 'layout.route.home.title', description: 'layout.route.home.description' },
   '/sim': { title: 'layout.route.sim.title', description: 'layout.route.sim.description' },
+  '/ai-compare': { title: 'layout.route.decisionSignals.title', description: 'layout.route.decisionSignals.description' },
   '/security': { title: 'layout.route.security.title', description: 'layout.route.security.description' },
   '/chat': { title: 'layout.route.chat.title', description: 'layout.route.chat.description' },
   '/portfolio': { title: 'layout.route.portfolio.title', description: 'layout.route.portfolio.description' },
@@ -63,8 +62,6 @@ export const ShellHeader: React.FC<ShellHeaderProps> = ({
           <p className="truncate text-xs text-secondary-text">{current ? t(current.description) : t('layout.appFallbackDescription')}</p>
         </div>
 
-        <UiLanguageToggle />
-        <ThemeToggle />
       </div>
     </header>
   );

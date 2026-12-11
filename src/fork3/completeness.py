@@ -40,9 +40,17 @@ def completeness_for_date(date: str) -> dict:
             (date,),
         ).fetchall()
     codes = sorted({r["code"] for r in rows})
+    counts = {status: 0 for status in STATUSES}
+    for r in rows:
+        if r["status"] in counts:
+            counts[r["status"]] += 1
     return {
         "date": date,
         "codes": codes,
+        "counts": counts,
+        "empty": not rows,
+        "reason": "" if rows else
+        f"{date} 暂无数据完整度记录：当日分析未运行或完整度尚未落库。",
         "items": [
             {"code": r["code"], "item": r["item"], "status": r["status"],
              "source": r["source"], "detail": r["detail"]}
