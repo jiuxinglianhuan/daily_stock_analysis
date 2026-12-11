@@ -7,7 +7,8 @@ import { UI_LANGUAGE_STORAGE_KEY } from './utils/uiLanguage';
 
 type AuthState = ReturnType<typeof AuthContext.useAuth>;
 
-const { chatPageShouldThrow, setCurrentRoute, useAgentChatStoreMock } = vi.hoisted(() => {
+const { chatPageShouldThrow, setCurrentRoute, useAgentChatStoreMock, getHomeSetting } = vi.hoisted(() => {
+  const getHomeSetting = vi.fn();
   const setCurrentRoute = vi.fn();
   const chatPageShouldThrow = { value: false };
   const state = { completionBadge: false };
@@ -15,7 +16,7 @@ const { chatPageShouldThrow, setCurrentRoute, useAgentChatStoreMock } = vi.hoist
     vi.fn((selector?: (value: typeof state) => unknown) => (selector ? selector(state) : state)),
     { getState: () => ({ setCurrentRoute }) },
   );
-  return { chatPageShouldThrow, setCurrentRoute, useAgentChatStoreMock };
+  return { chatPageShouldThrow, setCurrentRoute, useAgentChatStoreMock, getHomeSetting };
 });
 
 vi.mock('./contexts/AuthContext', () => ({
@@ -25,6 +26,22 @@ vi.mock('./contexts/AuthContext', () => ({
 
 vi.mock('./stores/agentChatStore', () => ({
   useAgentChatStore: useAgentChatStoreMock,
+}));
+
+vi.mock('./api/fork3', () => ({
+  fork3Api: { getHomeSetting },
+}));
+
+vi.mock('./pages/fork3/OverviewPage', () => ({
+  default: () => <div data-testid="overview-page">Overview</div>,
+}));
+
+vi.mock('./pages/fork3/SimMethodsPage', () => ({
+  default: () => <div data-testid="sim-page">Sim</div>,
+}));
+
+vi.mock('./pages/fork3/SecurityPage', () => ({
+  default: () => <div data-testid="security-page">Security</div>,
 }));
 
 vi.mock('./pages/HomePage', () => ({
@@ -83,6 +100,7 @@ function makeAuthState(overrides: Partial<AuthState> = {}): AuthState {
     passwordSet: false,
     passwordChangeable: false,
     setupState: 'no_password',
+    totpEnabled: false,
     isLoading: false,
     loadError: null,
     login: vi.fn().mockResolvedValue({ success: true }),
@@ -99,6 +117,7 @@ beforeEach(() => {
   window.history.pushState({}, '', '/');
   localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'zh');
   vi.mocked(AuthContext.useAuth).mockReturnValue(makeAuthState());
+  getHomeSetting.mockResolvedValue({ default_home: 'home' });
 });
 
 describe('App routing behavior', () => {
@@ -259,5 +278,31 @@ describe('App routing behavior', () => {
     } finally {
       consoleError.mockRestore();
     }
+  });
+
+  it('renders overview at root when default home is overview, and home at /home', async () => {
+    getHomeSetting.mockResolvedValue({ default_home: 'overview' });
+    window.history.pushState({}, '', '/');
+    const { unmount } = render(<App />);
+    expect(await screen.findByTestId('overview-page')).toBeInTheDocument();
+    unmount();
+    window.history.pushState({}, '', '/home');
+    render(<App />);
+    expect(await screen.findByTestId('home-page')).toBeInTheDocument();
+  });
+
+  it('defaults to overview at root when home setting fails, and routes /sim and /security', async () => {
+    getHomeSetting.mockRejectedValue(new Error('unavailable'));
+    window.history.pushState({}, '', '/');
+    const { unmount } = render(<App />);
+    expect(await screen.findByTestId('overview-page')).toBeInTheDocument();
+    unmount();
+    window.history.pushState({}, '', '/sim');
+    const second = render(<App />);
+    expect(await screen.findByTestId('sim-page')).toBeInTheDocument();
+    second.unmount();
+    window.history.pushState({}, '', '/security');
+    render(<App />);
+    expect(await screen.findByTestId('security-page')).toBeInTheDocument();
   });
 });

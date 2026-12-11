@@ -626,6 +626,7 @@ function buildParsedApiError(error: unknown, activeLanguage: UiLanguage): Parsed
       rawMessage,
       status,
       category: 'http_error',
+      ...(errorCode ? { code: errorCode } : {}),
     });
   }
 
@@ -635,6 +636,7 @@ function buildParsedApiError(error: unknown, activeLanguage: UiLanguage): Parsed
     rawMessage,
     status,
     category: 'unknown',
+    ...(errorCode ? { code: errorCode } : {}),
   });
 }
 

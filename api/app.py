@@ -301,6 +301,13 @@ async def app_lifespan(app: FastAPI):
     from src.services.name_to_code_resolver import warmup_akshare_cache
 
     warmup_akshare_cache()
+    # fork3: announcement poller (cninfo watchlist polling + Bark push)
+    try:
+        from src.fork3.poller import start_announcement_poller
+
+        start_announcement_poller()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[fork3] announcement poller failed to start: %s", exc)
     try:
         yield
     finally:
@@ -344,8 +351,9 @@ def create_app(static_dir: Optional[Path] = None) -> FastAPI:
             "- 历史记录：查询历史分析报告\n"
             "- 股票数据：获取行情数据\n\n"
             "## 认证方式\n"
-            "支持可选管理员认证：ADMIN_AUTH_ENABLED=true 时，除登录、状态、健康检查和 "
-            "OpenAPI 文档外，/api/v1/* 需要有效管理员会话 Cookie；关闭时不强制认证。"
+            "支持可选管理员认证：ADMIN_AUTH_ENABLED=true 时，除登录、状态、健康检查外，"
+            "/api/v1/* 与 OpenAPI 文档需要管理员会话 Cookie 或 fork3 API 密钥（X-API-Key）；"
+            "关闭时不强制认证。"
         ),
         version="1.0.0",
         lifespan=app_lifespan,

@@ -6,6 +6,7 @@ export type AuthStatusResponse = {
   passwordSet?: boolean;
   passwordChangeable?: boolean;
   setupState: 'enabled' | 'password_retained' | 'no_password';
+  totpEnabled?: boolean;
 };
 
 export const authApi = {
@@ -39,10 +40,13 @@ export const authApi = {
     return data;
   },
 
-  async login(password: string, passwordConfirm?: string): Promise<void> {
-    const body: { password: string; passwordConfirm?: string } = { password };
+  async login(password: string, passwordConfirm?: string, totpCode?: string): Promise<void> {
+    const body: { password: string; passwordConfirm?: string; totp_code?: string } = { password };
     if (passwordConfirm !== undefined) {
       body.passwordConfirm = passwordConfirm;
+    }
+    if (totpCode !== undefined && totpCode !== '') {
+      body.totp_code = totpCode;
     }
     await apiClient.post('/api/v1/auth/login', body);
   },

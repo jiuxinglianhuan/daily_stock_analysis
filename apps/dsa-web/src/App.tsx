@@ -1,5 +1,5 @@
 import type React from 'react';
-import { lazy, useEffect, useMemo } from 'react';
+import { lazy, useEffect, useMemo, useState } from 'react';
 import {
   Navigate,
   createBrowserRouter,
@@ -16,6 +16,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { UiLanguageProvider, useUiLanguage } from './contexts/UiLanguageContext';
 import { useAgentChatStore } from './stores/agentChatStore';
 import { resolveLoginRedirect } from './utils/loginRedirect';
+import { fork3Api, type Fork3DefaultHome } from './api/fork3';
 import './App.css';
 
 const HomePage = lazy(() => import('./pages/HomePage'));
@@ -30,6 +31,36 @@ const AlertsPage = lazy(() => import('./pages/AlertsPage'));
 const TokenUsagePage = lazy(() => import('./pages/TokenUsagePage'));
 const StockScreeningPage = lazy(() => import('./pages/StockScreeningPage'));
 const DataCenterPage = lazy(() => import('./pages/DataCenterPage'));
+const OverviewPage = lazy(() => import('./pages/fork3/OverviewPage'));
+const SimMethodsPage = lazy(() => import('./pages/fork3/SimMethodsPage'));
+const SecurityPage = lazy(() => import('./pages/fork3/SecurityPage'));
+
+/**
+ * 根路径按 fork3 设置决定渲染总览页还是原首页。
+ * 只在挂载时请求一次；失败（后端未升级/接口异常）默认总览页，不重试、不跳转，避免死循环。
+ */
+const RootPage: React.FC = () => {
+  const [defaultHome, setDefaultHome] = useState<Fork3DefaultHome | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fork3Api.getHomeSetting()
+      .then((setting) => {
+        if (!cancelled) setDefaultHome(setting.default_home === 'home' ? 'home' : 'overview');
+      })
+      .catch(() => {
+        if (!cancelled) setDefaultHome('overview');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (defaultHome === null) {
+    return <PageLoadingFallback />;
+  }
+  return defaultHome === 'home' ? <HomePage /> : <OverviewPage />;
+};
 
 const AppContent: React.FC = () => {
   const location = useLocation();
@@ -88,7 +119,11 @@ const AppContent: React.FC = () => {
 };
 
 const routeChildren = [
-  { path: '/', element: <HomePage /> },
+  { path: '/', element: <RootPage /> },
+  { path: '/overview', element: <OverviewPage /> },
+  { path: '/home', element: <HomePage /> },
+  { path: '/sim', element: <SimMethodsPage /> },
+  { path: '/security', element: <SecurityPage /> },
   { path: '/chat', element: <ChatPage /> },
   { path: '/portfolio', element: <PortfolioPage /> },
   { path: '/decision-signals', element: <DecisionSignalsPage /> },

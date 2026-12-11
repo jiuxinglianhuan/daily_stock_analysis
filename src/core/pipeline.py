@@ -181,12 +181,55 @@ class _DaemonThreadStockExecutor:
         self._active: Dict[Future, StockCancellationToken] = {}
         self._closed = False
 
-    def submit_prefetch(self, function: Callable[[str], None]) -> Optional[Future]:
-        """Skip optional prefetch when all execution slots are occupied."""
+    def submit_prefetch(
+        self, function: Callable[[str], None], timeout_seconds: float = 180.0
+    ) -> Optional[Future]:
+        """fork3: prefetch runs on its own budget and never occupies a stock slot.
+
+        Previously prefetch shared the per-stock deadline mechanism and the
+        single execution slot, so a slow prefetch / market-context warm-up
+        could eat the first stock's 300s budget and cancel it. Now prefetch
+        gets an independent daemon thread with its own timeout; on timeout it
+        is simply abandoned and no stock is cancelled.
+        """
+        # Keep the old skip semantics: when every execution slot is busy with
+        # (possibly hung) stocks, optional prefetch is skipped entirely.
         with self._condition:
             if len(self._occupied) >= self._max_workers:
                 return None
-            return self.submit(function, "prefetch")
+        future: Future = Future()
+        token = StockCancellationToken(time.monotonic() + max(1.0, float(timeout_seconds)))
+
+        def _run_prefetch() -> None:
+            previous = set_current_stock_cancellation(token)
+            try:
+                if not token.is_cancelled():
+                    function("prefetch")
+            except BaseException as exc:  # noqa: BLE001
+                logger.warning("[prefetch] prefetch thread terminated abnormally (%s): %s",
+                               type(exc).__name__, exc)
+            finally:
+                set_current_stock_cancellation(previous)
+                if not future.done():
+                    future.set_result(None)
+
+        def _watch_prefetch() -> None:
+            if not future.done():
+                # Wait for the prefetch budget, then abandon (never cancel stocks).
+                deadline = token.remaining_seconds()
+                threading.Event().wait(timeout=max(0.0, deadline))
+            if not future.done():
+                token.request_cancel()
+                logger.warning(
+                    "[prefetch] prefetch exceeded its own %ss budget; abandoning prefetch only",
+                    timeout_seconds,
+                )
+                if not future.done():
+                    future.set_result(None)
+
+        threading.Thread(target=_watch_prefetch, name="prefetch-timeout-watch", daemon=True).start()
+        threading.Thread(target=_run_prefetch, name="stock-prefetch", daemon=True).start()
+        return future
 
     @classmethod
     def _release_locked(cls, slot: Future) -> None:
@@ -1060,6 +1103,19 @@ class StockAnalysisPipeline:
                     else persisted_intelligence_context
                 )
 
+            # fork3: append feed/announcement/NewsNow/holding-plan/commodity/peer sections
+            try:
+                from src.fork3.hooks import enrich_news_context as _fork3_enrich
+
+                news_context = _fork3_enrich(
+                    code,
+                    stock_name,
+                    news_context,
+                    current_price=getattr(realtime_quote, "price", None) if realtime_quote else None,
+                )
+            except Exception as _fork3_exc:  # noqa: BLE001
+                logger.warning("[fork3] context enrichment failed for %s: %s", code, _fork3_exc)
+
             # Step 5: 获取分析上下文（技术面数据）
             self._emit_progress(58, f"{stock_name}：正在整理分析上下文")
             context = self._get_analysis_context_with_market_fallback(
@@ -1326,6 +1382,23 @@ class StockAnalysisPipeline:
                         error_message=e,
                     )
                     logger.warning(f"{log_stock_name}({code}) failed to save analysis history: {e}")
+
+            # fork3: record judgment ledger + data completeness (never blocks)
+            if result and result.success:
+                try:
+                    from src.fork3.hooks import record_analysis_outcome as _fork3_record
+
+                    _fork3_record(
+                        code,
+                        result,
+                        news_count=news_result_count,
+                        chip_available=chip_data is not None,
+                        financials_available=bool(fundamental_context),
+                        quote_available=realtime_quote is not None,
+                        technical_available=trend_result is not None,
+                    )
+                except Exception as _fork3_exc:  # noqa: BLE001
+                    logger.warning("[fork3] outcome recording failed for %s: %s", code, _fork3_exc)
 
             return result
 
@@ -4689,13 +4762,35 @@ class StockAnalysisPipeline:
             else ThreadPoolExecutor(max_workers=self.max_workers)
         )
         try:
+            # fork3: warm up the daily market context BEFORE dispatching stocks,
+            # on its own clock, so market-review pre-generation time is never
+            # charged to the first stock's per-stock timeout budget.
+            if not dry_run:
+                _warm_started = time.monotonic()
+                try:
+                    _warm_market = get_market_for_stock(normalize_stock_code(stock_codes[0]))
+                    self._load_daily_market_context(_warm_market)
+                    logger.info(
+                        "[fork3] daily market context warm-up finished in %.1fs (outside per-stock budget)",
+                        time.monotonic() - _warm_started,
+                    )
+                except Exception as _warm_exc:  # noqa: BLE001
+                    logger.warning("[fork3] market context warm-up failed, continuing: %s", _warm_exc)
             if len(stock_codes) >= 5 or not dry_run:
                 if isinstance(executor, _DaemonThreadStockExecutor):
+                    # fork3: prefetch wait is bounded; a slow prefetch is
+                    # abandoned in the background and never delays stocks
+                    # beyond the per-stock budget.
+                    _prefetch_budget = min(180.0, float(per_stock_timeout or 180))
                     prefetch = executor.submit_prefetch(
-                        lambda _: self._prefetch_batch_data(stock_codes, dry_run)
+                        lambda _: self._prefetch_batch_data(stock_codes, dry_run),
+                        timeout_seconds=_prefetch_budget,
                     )
                     if prefetch is not None:
-                        prefetch.result()
+                        try:
+                            prefetch.result(timeout=_prefetch_budget + 5)
+                        except Exception:
+                            logger.warning("[fork3] prefetch wait timed out; continuing with stock analysis")
                 else:
                     self._prefetch_batch_data(stock_codes, dry_run)
 

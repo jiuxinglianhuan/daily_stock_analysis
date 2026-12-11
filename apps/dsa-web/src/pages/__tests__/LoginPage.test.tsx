@@ -114,4 +114,19 @@ describe('LoginPage', () => {
       consoleErrorSpy.mockRestore();
     }
   });
+
+  it('shows totp input after totp_required and retries with the code', async () => {
+    const login = vi.fn()
+      .mockResolvedValueOnce({ success: false, error: { code: 'totp_required', message: 'need code', title: 'x', rawMessage: 'need code', category: 'http_error' } })
+      .mockResolvedValueOnce({ success: true });
+    useAuthMock.mockReturnValue({ login, passwordSet: true, setupState: 'enabled', totpEnabled: false });
+    render(<LoginPage />);
+    fireEvent.change(screen.getByLabelText('登录密码'), { target: { value: 'passwd6' } });
+    fireEvent.click(screen.getByRole('button', { name: '授权进入工作台' }));
+    const totpInput = await screen.findByLabelText('Authenticator 验证码');
+    fireEvent.change(totpInput, { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: '授权进入工作台' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/settings', { replace: true }));
+    expect(login).toHaveBeenNthCalledWith(2, 'passwd6', undefined, '123456');
+  });
 });

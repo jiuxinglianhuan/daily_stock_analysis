@@ -13,7 +13,7 @@ import { SettingsAlert } from '../components/settings';
 import { resolveLoginRedirect } from '../utils/loginRedirect';
 
 const LoginPage: React.FC = () => {
-  const { login, passwordSet, setupState } = useAuth();
+  const { login, passwordSet, setupState, totpEnabled } = useAuth();
   const { t } = useUiLanguage();
   const navigate = useNavigate();
 
@@ -26,6 +26,8 @@ const LoginPage: React.FC = () => {
 
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [totpRequired, setTotpRequired] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | ParsedApiError | null>(null);
   const mountedRef = useRef(true);
@@ -67,15 +69,30 @@ const LoginPage: React.FC = () => {
       setError(t('login.passwordMismatch'));
       return;
     }
+    const showTotpInput = !isFirstTime && (totpRequired || totpEnabled);
+    if (showTotpInput && !totpCode.trim()) {
+      setTotpRequired(true);
+      setError('请输入 Authenticator 6 位验证码');
+      return;
+    }
     submittingRef.current = true;
     setIsSubmitting(true);
     try {
-      const result = await login(password, isFirstTime ? passwordConfirm : undefined);
+      const result = showTotpInput
+        ? await login(password, undefined, totpCode.trim())
+        : await login(password, isFirstTime ? passwordConfirm : undefined);
       if (!mountedRef.current) return;
       if (result.success) {
         navigate(redirect, { replace: true });
       } else {
-        setError(result.error ?? t('login.loginFailed'));
+        const code = result.error && typeof result.error === 'object' ? result.error.code : undefined;
+        if (code === 'totp_required' || code === 'totp_invalid') {
+          setTotpRequired(true);
+          setTotpCode('');
+          setError(code === 'totp_required' ? '请输入 Authenticator 6 位验证码' : '验证码不正确或已过期，请重新输入');
+        } else {
+          setError(result.error ?? t('login.loginFailed'));
+        }
       }
     } finally {
       submittingRef.current = false;
@@ -221,6 +238,22 @@ const LoginPage: React.FC = () => {
                     onChange={(e) => setPasswordConfirm(e.target.value)}
                     disabled={isSubmitting}
                     autoComplete="new-password"
+                  />
+                )}
+
+                {!isFirstTime && (totpRequired || totpEnabled) && (
+                  <Input
+                    id="totpCode"
+                    type="text"
+                    appearance="login"
+                    iconType="key"
+                    label="Authenticator 验证码"
+                    placeholder="请输入 6 位验证码"
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value)}
+                    disabled={isSubmitting}
+                    autoComplete="one-time-code"
+                    inputMode="numeric"
                   />
                 )}
               </div>

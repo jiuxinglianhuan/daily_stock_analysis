@@ -46,6 +46,8 @@ class LoginRequest(BaseModel):
 
     password: str = Field(default="", description="Admin password")
     password_confirm: str | None = Field(default=None, alias="passwordConfirm", description="Confirm (first-time)")
+    # fork3: Authenticator 二次验证码（或一次性备用码）
+    totp_code: str | None = Field(default=None, alias="totpCode", description="TOTP code (fork3)")
 
 
 class ChangePasswordRequest(BaseModel):
@@ -174,9 +176,17 @@ def _get_auth_status_dict(request: Request | None = None) -> dict:
     else:
         setup_state = "no_password"
 
+    # fork3: 是否已启用 Authenticator 二次认证
+    try:
+        from src.fork3.totp import is_totp_enabled
+
+        totp_enabled = is_totp_enabled()
+    except Exception:
+        totp_enabled = False
     return {
         "authEnabled": auth_enabled,
         "loggedIn": logged_in,
+        "totpEnabled": totp_enabled,
         "passwordSet": _password_set_for_response(auth_enabled),
         "passwordChangeable": is_password_changeable() if auth_enabled else False,
         "setupState": setup_state,
@@ -415,6 +425,26 @@ async def auth_login(request: Request, body: LoginRequest):
                 status_code=401,
                 content={"error": "invalid_password", "message": "密码错误"},
             )
+
+    # fork3: Authenticator 二次认证校验（启用后密码正确还需验证码/备用码）
+    try:
+        from src.fork3.totp import is_totp_enabled, verify_login_code
+
+        if is_totp_enabled():
+            totp_code = (body.totp_code or "").strip()
+            if not totp_code:
+                return JSONResponse(
+                    status_code=401,
+                    content={"error": "totp_required", "message": "请输入 Authenticator 验证码"},
+                )
+            if not verify_login_code(totp_code):
+                record_login_failure(ip)
+                return JSONResponse(
+                    status_code=401,
+                    content={"error": "totp_invalid", "message": "验证码不正确"},
+                )
+    except Exception as exc:
+        logger.warning("[fork3] TOTP login check failed: %s", exc)
 
     clear_rate_limit(ip)
     session_val = create_session()

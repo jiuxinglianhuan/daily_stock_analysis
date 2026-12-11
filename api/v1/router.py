@@ -21,6 +21,7 @@ from api.v1.endpoints import (
     backtest,
     data,
     decision_signals,
+    fork3,
     health,
     history,
     intelligence,
@@ -127,4 +128,11 @@ router.include_router(
 router.include_router(
     health.router,
     tags=["Health"]
+)
+
+# fork3: 整合层路由组（API 密钥/喂入/账本/持仓计划/公告/模拟盘/总览）
+router.include_router(
+    fork3.router,
+    prefix="/fork3",
+    tags=["Fork3"],
 )

@@ -75,6 +75,14 @@ _NEWSNOW_DEFAULT_SOURCE_DEFS = [
         "description": "NewsNow 财联社热门财经资讯，适合 A 股大盘和题材热点。",
     },
     {
+        # fork3: NewsNow 深接补今日头条源
+        "template_id": "newsnow-toutiao",
+        "name": "NewsNow 今日头条",
+        "source_id": "toutiao",
+        "market": "cn",
+        "description": "NewsNow 今日头条热点，适合 A 股题材与散户关注度上下文。",
+    },
+    {
         "template_id": "newsnow-xueqiu-hotstock",
         "name": "NewsNow 雪球热门股票",
         "source_id": "xueqiu-hotstock",

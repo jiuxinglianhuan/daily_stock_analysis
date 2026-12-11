@@ -1,0 +1,345 @@
+# -*- coding: utf-8 -*-
+"""fork3 API 端点组（新增文件）：密钥/TOTP/喂入/账本/持仓计划/公告/模拟盘/完整度/总览。
+
+权限模型：中间件负责会话或 API 密钥双通道与 scope；密钥管理与 TOTP 管理
+在此再校验「必须是网页会话」，API 密钥不能管理密钥。
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from datetime import date
+from typing import Any, Optional
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from src.auth import COOKIE_NAME, is_auth_enabled, verify_session, verify_stored_password
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+
+def _require_session(request: Request) -> Optional[JSONResponse]:
+    if not is_auth_enabled():
+        return None
+    cookie_val = request.cookies.get(COOKIE_NAME)
+    if cookie_val and verify_session(cookie_val):
+        return None
+    return JSONResponse(status_code=403, content={
+        "error": "session_required",
+        "message": "此操作仅限网页登录会话，API 密钥不可用",
+    })
+
+
+# ---- 请求模型 ------------------------------------------------------------
+
+class ApiKeyCreate(BaseModel):
+    name: str = ""
+    scope: str = "read"
+
+
+class FeedRequest(BaseModel):
+    items: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ClaudeViewRequest(BaseModel):
+    date: str
+    code: str
+    view: str
+    direction: str = ""
+
+
+class SettleRequest(BaseModel):
+    date: str
+    code: str
+    next_change_pct: float
+
+
+class HoldingPlanRequest(BaseModel):
+    code: str
+    core_shares: float = 0
+    active_shares: float = 0
+    triggers: list[dict[str, Any]] = Field(default_factory=list)
+    note: str = ""
+
+
+class WatchlistRequest(BaseModel):
+    codes: list[str] = Field(default_factory=list)
+
+
+class TotpCodeRequest(BaseModel):
+    code: str = ""
+
+
+class TotpDisableRequest(BaseModel):
+    password: str = ""
+    code: str = ""
+
+
+class HomeSettingRequest(BaseModel):
+    default_home: str = "overview"
+
+
+class PeerGroupRequest(BaseModel):
+    code: str
+    peers: list[dict[str, Any]] = Field(default_factory=list)
+
+
+# ---- API 密钥管理（仅会话） ----------------------------------------------
+
+@router.post("/api-keys", summary="生成 API 密钥（明文只返回一次）")
+async def create_key(request: Request, body: ApiKeyCreate):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.apikey import create_api_key
+
+    try:
+        return create_api_key(body.name, body.scope)
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"error": "invalid_scope", "message": str(exc)})
+
+
+@router.get("/api-keys", summary="API 密钥列表（不含明文）")
+async def list_keys(request: Request):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.apikey import list_api_keys
+
+    return {"keys": list_api_keys()}
+
+
+@router.delete("/api-keys/{key_id}", summary="吊销 API 密钥")
+async def delete_key(request: Request, key_id: int):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.apikey import revoke_api_key
+
+    return {"ok": revoke_api_key(key_id)}
+
+
+# ---- TOTP 二次认证（仅会话） ----------------------------------------------
+
+@router.get("/totp/status", summary="Authenticator 状态")
+async def totp_status(request: Request):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.totp import totp_status as _status
+
+    return _status()
+
+
+@router.post("/totp/setup", summary="生成 Authenticator 绑定密钥")
+async def totp_setup(request: Request):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.totp import setup_totp
+
+    try:
+        return setup_totp()
+    except ValueError:
+        return JSONResponse(status_code=400, content={
+            "error": "totp_already_enabled", "message": "已启用二次认证，请先禁用再重新绑定"})
+
+
+@router.post("/totp/enable", summary="校验验证码并启用二次认证（返回备用码）")
+async def totp_enable(request: Request, body: TotpCodeRequest):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.totp import enable_totp
+
+    backup_codes = enable_totp(body.code)
+    if backup_codes is None:
+        return JSONResponse(status_code=400, content={
+            "error": "totp_invalid", "message": "验证码不正确，请确认 Authenticator 时间同步"})
+    return {"ok": True, "backup_codes": backup_codes}
+
+
+@router.post("/totp/disable", summary="禁用二次认证（需密码+验证码）")
+async def totp_disable(request: Request, body: TotpDisableRequest):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.totp import disable_totp, verify_login_code
+
+    if is_auth_enabled() and not verify_stored_password(body.password):
+        return JSONResponse(status_code=401, content={"error": "invalid_password", "message": "密码错误"})
+    if not verify_login_code(body.code):
+        return JSONResponse(status_code=400, content={"error": "totp_invalid", "message": "验证码不正确"})
+    disable_totp()
+    return {"ok": True}
+
+
+# ---- 数据喂入 --------------------------------------------------------------
+
+@router.post("/feed", summary="数据喂入（公告/板块/涨跌家数/商品价/新闻/方法信号等）")
+async def feed(body: FeedRequest):
+    from src.fork3.feed_store import put_feed_items
+
+    return put_feed_items(body.items)
+
+
+# ---- 判断对照账本 ----------------------------------------------------------
+
+@router.get("/ledger", summary="判断对照账本（DSA vs Muse vs 实际）")
+async def ledger(limit: int = 30):
+    from src.fork3.ledger import ledger_overview
+
+    return ledger_overview(limit=limit)
+
+
+@router.post("/ledger/claude-view", summary="写入 Muse 当日判断")
+async def claude_view(body: ClaudeViewRequest):
+    from src.fork3.ledger import record_claude_view
+
+    record_claude_view(body.date, body.code, body.view, body.direction)
+    return {"ok": True}
+
+
+@router.post("/ledger/settle", summary="结算次日涨跌命中")
+async def settle(body: SettleRequest):
+    from src.fork3.ledger import settle_next_change
+
+    return settle_next_change(body.date, body.code, body.next_change_pct)
+
+
+# ---- 持仓计划 --------------------------------------------------------------
+
+@router.get("/holdings/plans", summary="做 T 计划列表")
+async def holding_plans():
+    from src.fork3.holdings import list_plans
+
+    return {"plans": list_plans()}
+
+
+@router.put("/holdings/plan", summary="维护做 T 计划触发点")
+async def holding_plan(body: HoldingPlanRequest):
+    from src.fork3.holdings import upsert_plan
+
+    return upsert_plan(body.code, body.core_shares, body.active_shares, body.triggers, body.note)
+
+
+@router.put("/peers/group", summary="维护同行组")
+async def peer_group(body: PeerGroupRequest):
+    from src.fork3.peers import set_peer_group
+
+    return {"code": body.code, "peers": set_peer_group(body.code, body.peers)}
+
+
+# ---- 自选股 ----------------------------------------------------------------
+
+@router.get("/watchlist", summary="自选股清单")
+async def watchlist():
+    from src.fork3.overview import watchlist_codes
+
+    return {"codes": watchlist_codes()}
+
+
+@router.put("/watchlist", summary="更新自选股（写回 STOCK_LIST）")
+async def update_watchlist(body: WatchlistRequest):
+    codes = [c.strip() for c in body.codes if c and c.strip()]
+    if not codes:
+        return JSONResponse(status_code=400, content={"error": "empty_watchlist", "message": "自选股不能为空"})
+    value = ",".join(codes)
+    try:
+        from src.core.config_manager import ConfigManager
+
+        ConfigManager().apply_updates(updates=[("STOCK_LIST", value)], sensitive_keys=set())
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[fork3] watchlist persist via ConfigManager failed: %s", exc)
+        os.environ["STOCK_LIST"] = value
+    os.environ["STOCK_LIST"] = value
+    return {"ok": True, "codes": codes}
+
+
+# ---- 公告监控 --------------------------------------------------------------
+
+@router.get("/announcements", summary="公告监控记录")
+async def announcements(code: str = "", days: int = 7, limit: int = 50):
+    from src.fork3.announcements import recent_announcements
+
+    return {"announcements": recent_announcements(code=code, days=days, limit=limit)}
+
+
+@router.post("/announcements/poll", summary="立即轮询自选股公告")
+async def announcements_poll():
+    from src.fork3.announcements import poll_announcements
+    from src.fork3.overview import watchlist_codes
+
+    return poll_announcements(watchlist_codes())
+
+
+# ---- 模拟盘 / 方法 ----------------------------------------------------------
+
+@router.get("/sim/overview", summary="模拟盘总览（只读代理账本，全部账户）")
+async def sim_overview():
+    from src.fork3.sim_proxy import sim_overview as _overview
+
+    return _overview()
+
+
+@router.get("/sim/methods", summary="方法信号/趋势门/B4B5 成交率")
+async def sim_methods():
+    from src.fork3.sim_proxy import sim_methods as _methods
+
+    return _methods()
+
+
+# ---- 完整度 / 摘要 / 总览 ----------------------------------------------------
+
+@router.get("/completeness/{day}", summary="数据完整度矩阵")
+async def completeness(day: str):
+    from src.fork3.completeness import completeness_for_date
+
+    return completeness_for_date(day)
+
+
+@router.get("/reports/{day}/summary", summary="当日结论结构化摘要")
+async def reports_summary(day: str):
+    from src.fork3.overview import reports_summary as _summary
+
+    return {"date": day, "reports": _summary(day)}
+
+
+@router.get("/market-review/{day}", summary="大盘复盘结构化（涨跌家数/板块）")
+async def market_review(day: str):
+    from src.fork3.overview import market_review_summary
+
+    return market_review_summary(day)
+
+
+@router.get("/overview", summary="fork3 总览页数据")
+async def overview(day: Optional[str] = None):
+    from src.fork3.overview import build_overview
+
+    return build_overview(day or date.today().isoformat())
+
+
+# ---- 默认首页设置 ------------------------------------------------------------
+
+@router.get("/settings/home", summary="默认首页设置")
+async def home_setting():
+    from src.fork3.overview import get_setting
+
+    return {"default_home": get_setting("default_home", "overview")}
+
+
+@router.put("/settings/home", summary="设置默认首页（overview/home）")
+async def update_home_setting(request: Request, body: HomeSettingRequest):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    if body.default_home not in ("overview", "home"):
+        return JSONResponse(status_code=400, content={"error": "invalid_value", "message": "只能是 overview 或 home"})
+    from src.fork3.overview import set_setting
+
+    set_setting("default_home", body.default_home)
+    return {"ok": True, "default_home": body.default_home}

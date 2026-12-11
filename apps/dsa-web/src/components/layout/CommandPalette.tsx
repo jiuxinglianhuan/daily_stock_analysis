@@ -24,7 +24,10 @@ interface PaletteItem {
 }
 
 const STATIC_COMMANDS: PaletteItem[] = [
-  { id: 'nav-home', titleZh: '首页工作台', titleEn: 'Home Dashboard', subtitleZh: '分析与决策报告主工作台', subtitleEn: 'Single-stock analysis & reports', keywords: 'home dashboard report 首页 报告 分析', to: '/' },
+  { id: 'nav-overview', titleZh: '总览', titleEn: 'Overview', subtitleZh: '报告结论、持仓、判断对照与数据完整度', subtitleEn: 'Reports, holdings, ledger and completeness', keywords: 'overview 总览 持仓 判断对照 完整度 公告', to: '/overview' },
+  { id: 'nav-home', titleZh: '原首页工作台', titleEn: 'Home Dashboard', subtitleZh: '分析与决策报告主工作台', subtitleEn: 'Single-stock analysis & reports', keywords: 'home dashboard report 首页 报告 分析', to: '/home' },
+  { id: 'nav-sim', titleZh: '模拟盘与方法', titleEn: 'Paper Trading & Methods', subtitleZh: '全部模拟账户、趋势门与方法候选', subtitleEn: 'Paper accounts, trend gate and candidates', keywords: 'sim paper methods 模拟盘 方法 趋势门', to: '/sim' },
+  { id: 'nav-security', titleZh: '安全与 API', titleEn: 'Security & API', subtitleZh: 'API 密钥、二次验证、默认首页与持仓计划', subtitleEn: 'API keys, two-factor auth and holding plans', keywords: 'security api key totp 安全 密钥 二次验证 持仓计划', to: '/security' },
   { id: 'nav-chat', titleZh: '策略问股 Agent', titleEn: 'Agent Ask Chat', subtitleZh: '20 种内置策略多轮对话分析', subtitleEn: 'Multi-turn strategy Q&A', keywords: 'chat ask agent strategy 问股 策略 对话', to: '/chat' },
   { id: 'nav-screening', titleZh: '智能选股', titleEn: 'Stock Screening', subtitleZh: '多因子与自然语言条件筛选', subtitleEn: 'Multi-factor & NL screening', keywords: 'screening filter quant 选股 筛选', to: '/screening' },
   { id: 'nav-portfolio', titleZh: '真实持仓与风控', titleEn: 'Portfolio & Risk', subtitleZh: '账户快照、相关性压力测试与仓位计算', subtitleEn: 'Holdings, correlation & risk control', keywords: 'portfolio holdings risk stress 持仓 组合 风险 压力测试', to: '/portfolio' },
