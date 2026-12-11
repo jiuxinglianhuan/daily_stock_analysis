@@ -5,7 +5,7 @@ import { fork3Api, type Fork3Overview } from '../../api/fork3';
 import { AppPage, Badge, Button, EmptyState, InlineAlert, Loading, PageHeader } from '../../components/common';
 import { cn } from '../../utils/cn';
 import { EmptyLine, SectionCard } from './shared';
-import { errorMessage, fmtMoney, fmtNum, fmtPct, fmtRate, fmtSigned, toneClass } from './format';
+import { errorMessage, fmtDateTimeZh, fmtMoney, fmtNum, fmtPct, fmtRate, fmtSigned, toneClass } from './format';
 
 const COMPLETENESS_LABEL: Record<string, { label: string; className: string }> = {
   measured: { label: '实测', className: 'border-success/30 bg-success/10 text-success' },
@@ -142,9 +142,8 @@ const OverviewPage: React.FC = () => {
 
         {data ? (
           <>
-            <p className="text-xs text-secondary-text">数据日期：{data.date ?? '—'}</p>
-
-            <div className="grid gap-4 xl:grid-cols-2">
+            
+            <div className="grid items-start gap-4 xl:grid-cols-2">
               <section className="rounded-2xl border-2 border-cyan/40 bg-card/60 p-4" aria-label="真实账户">
                 <div className="flex items-center gap-2">
                   <h2 className="text-base font-semibold text-foreground">真实账户</h2>
@@ -156,12 +155,12 @@ const OverviewPage: React.FC = () => {
                 ) : (
                   <>
                     <p className="mt-2 text-xs text-secondary-text">总资产（元）</p>
-                    <p className="text-3xl font-bold text-foreground">{fmtMoney(realTotal)}</p>
-                    <div className="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-                      <div><p className="text-xs text-secondary-text">股票市值</p><p className="font-medium text-foreground">{fmtMoney(realMv)}</p></div>
-                      <div><p className="text-xs text-secondary-text">现金</p><p className="font-medium text-foreground">{fmtMoney(realCash)}</p></div>
+                    <p className="num text-3xl font-bold text-foreground">{fmtMoney(realTotal)}</p>
+                    <div className="mt-3 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+                      <div><p className="text-xs text-secondary-text">股票市值</p><p className="num text-base font-semibold text-foreground">{fmtMoney(realMv)}</p></div>
+                      <div><p className="text-xs text-secondary-text">现金</p><p className="num text-base font-semibold text-foreground">{fmtMoney(realCash)}</p></div>
                       <div><p className="text-xs text-secondary-text">持仓盈亏</p><p className={cn('font-medium', toneClass(realProfit))}>{fmtSigned(realProfit)} 元</p></div>
-                      <div><p className="text-xs text-secondary-text">仓位</p><p className="font-medium text-foreground">{positionPct === null ? '—' : `${fmtNum(positionPct, 1)}%`}</p></div>
+                      <div><p className="text-xs text-secondary-text">仓位</p><p className="num text-base font-semibold text-foreground">{positionPct === null ? '—' : `${fmtNum(positionPct, 1)}%`}</p></div>
                     </div>
                     {realAccount?.today_profit != null ? (
                       <p className="mt-2 text-xs text-secondary-text">今日盈亏 <span className={toneClass(realAccount.today_profit)}>{fmtSigned(realAccount.today_profit)} 元</span></p>
@@ -182,7 +181,7 @@ const OverviewPage: React.FC = () => {
                       {(simSummary.accounts_count ?? simSummary.count) != null ? `${simSummary.accounts_count ?? simSummary.count} 个方法账户 · ` : ''}
                       本金 {fmtMoney(simSummary.principal)} 元
                     </p>
-                    <p className="text-3xl font-bold text-foreground">{fmtMoney(simSummary.equity ?? simSummary.total_equity)} <span className="text-sm font-normal text-secondary-text">元（现值）</span></p>
+                    <p className="num text-3xl font-bold text-foreground">{fmtMoney(simSummary.equity ?? simSummary.total_equity)} <span className="text-sm font-normal text-secondary-text">元（现值）</span></p>
                     <p className="mt-2 text-sm text-secondary-text">
                       累计赚亏 <span className={cn('font-medium', toneClass(simSummary.pnl ?? simSummary.profit))}>{fmtSigned(simSummary.pnl ?? simSummary.profit)} 元</span>
                       {(simSummary.pnl_pct ?? simSummary.profit_pct) != null ? `（${fmtPct(simSummary.pnl_pct ?? simSummary.profit_pct)}）` : ''}
@@ -198,7 +197,7 @@ const OverviewPage: React.FC = () => {
             </div>
 
             <p className="text-sm text-secondary-text" role="status">
-              数据健康：{data.completeness.items.length === 0
+              数据日期 {data.date ?? '—'} · 数据健康：{data.completeness.items.length === 0
                 ? '还没有完整度记录，今天的结论先谨慎看。'
                 : missingItems.length === 0
                   ? '没事，关键数据都齐全。'
@@ -206,7 +205,7 @@ const OverviewPage: React.FC = () => {
               <Link to="/data" className="ml-2 text-cyan hover:underline">看数据健康</Link>
             </p>
 
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div className="grid items-start gap-4 xl:grid-cols-2">
               <SectionCard title="今日结论 · DSA vs Muse" subtitle="同一只股两边怎么看；Muse 没记的会写明">
                 {data.reports_summary.length === 0 ? <EmptyLine text="暂无当日报告结论" /> : (
                   <ul className="divide-y divide-border/50">
@@ -217,8 +216,8 @@ const OverviewPage: React.FC = () => {
                         <span className="text-secondary-text">DSA {r.verdict ?? '缺失'}</span>
                         <span className="text-secondary-text">Muse {claudeByCode.get(r.code) ?? '暂无记录'}</span>
                         <span className="text-secondary-text">评分 {fmtNum(r.score, 0)}</span>
-                        <span className="ml-auto text-foreground">{fmtNum(r.close)}</span>
-                        <span className={cn('w-16 text-right', toneClass(r.change_pct))}>{fmtPct(r.change_pct)}</span>
+                        <span className="num ml-auto w-20 text-right text-foreground">{fmtNum(r.close)}</span>
+                        <span className={cn('num w-20 text-right', toneClass(r.change_pct))}>{fmtPct(r.change_pct)}</span>
                       </li>
                     ))}
                   </ul>
@@ -231,20 +230,20 @@ const OverviewPage: React.FC = () => {
                 actions={<Link to="/settings?section=security" className="text-sm text-cyan hover:underline">编辑计划</Link>}
               >
                 {data.holdings.length === 0 ? <EmptyLine text="暂无真实持仓数据。录入真实持仓后，这里会显示现价、浮盈和距触发点的距离。" /> : (
-                  <div className="flex flex-col gap-3">
+                  <div className="flex flex-col gap-4">
                     {data.holdings.map((h) => (
                       <div key={h.code} className="rounded-xl border border-border/60 bg-card/50 p-3">
                         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
                           <span className="font-medium text-foreground">{h.name ?? h.code}</span>
                           <span className="text-xs text-secondary-text">{h.name ? h.code : '名称未提供'}</span>
                           <span className="text-secondary-text">{fmtNum(h.shares, 0)} 股</span>
-                          <span className="ml-auto text-foreground">现价 {fmtNum(h.current_price)}</span>
+                          <span className="num ml-auto text-foreground">现价 {fmtNum(h.current_price, 3)}</span>
                         </div>
-                        <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-secondary-text">
-                          <span>成本价 {fmtNum(h.cost_price)} 元</span>
-                          <span>市值 {fmtMoney(h.market_value)}</span>
-                          <span className={toneClass(h.profit)}>浮盈 {fmtSigned(h.profit)}（{fmtPct(h.profit_pct)}）</span>
-                          <span>核心 {fmtNum(h.core_shares, 0)} / 活动 {fmtNum(h.active_shares, 0)}</span>
+                        <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs text-secondary-text sm:grid-cols-4">
+                          <span className="flex justify-between gap-2">成本价 <span className="num text-foreground">{fmtNum(h.cost_price, 3)} 元</span></span>
+                          <span className="flex justify-between gap-2">市值 <span className="num text-foreground">{fmtMoney(h.market_value)}</span></span>
+                          <span className="flex justify-between gap-2">浮盈 <span className={cn('num', toneClass(h.profit))}>{fmtSigned(h.profit)}（{fmtPct(h.profit_pct)}）</span></span>
+                          <span className="flex justify-between gap-2">核心/活动 <span className="num text-foreground">{fmtNum(h.core_shares, 0)} / {fmtNum(h.active_shares, 0)}</span></span>
                         </div>
                         {nearestTriggerText(h) ? (
                           <p className="mt-1.5 text-xs font-medium text-warning">{nearestTriggerText(h)}</p>
@@ -252,6 +251,8 @@ const OverviewPage: React.FC = () => {
                           <p className="mt-1.5 text-xs text-secondary-text">还没设计划触发点，可在「设置 → 安全与 API → 持仓计划」里添加。</p>
                         )}
                         {h.triggers.length > 0 ? (
+                          <details className="mt-2">
+                            <summary className="cursor-pointer text-xs text-secondary-text hover:text-foreground">全部计划触发点（{h.triggers.length} 个）</summary>
                           <ul className="mt-1.5 flex flex-col gap-0.5 text-xs text-secondary-text">
                             {h.triggers.map((t, idx) => (
                               <li key={`${t.label}-${idx}`} className="flex flex-wrap gap-x-2">
@@ -265,6 +266,7 @@ const OverviewPage: React.FC = () => {
                               </li>
                             ))}
                           </ul>
+                          </details>
                         ) : null}
                         {h.note ? <p className="mt-1.5 text-xs text-secondary-text">{h.note}</p> : null}
                       </div>
@@ -275,25 +277,25 @@ const OverviewPage: React.FC = () => {
             </div>
 
             <SectionCard title="判断对照账本" subtitle="DSA 与 Muse 谁更准：看次日涨跌方向，观望按 ±1.5% 以内算对" actions={<Link to="/ai-compare" className="text-sm text-cyan hover:underline">去 AI 对照</Link>}>
-              <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-4 text-center sm:grid-cols-4">
                 <div className="rounded-xl border border-border/60 bg-card/50 p-3">
                   <p className="text-xs text-secondary-text">系统命中率</p>
-                  <p className="mt-1 text-xl font-semibold text-foreground">{fmtRate(data.ledger.summary.dsa_hit_rate)}</p>
+                  <p className="mt-1 num text-3xl font-semibold text-foreground">{fmtRate(data.ledger.summary.dsa_hit_rate)}</p>
                   <p className="text-xs text-secondary-text">{data.ledger.summary.dsa_hits} / {data.ledger.summary.dsa_total}</p>
                 </div>
                 <div className="rounded-xl border border-border/60 bg-card/50 p-3">
                   <p className="text-xs text-secondary-text">Muse 命中率</p>
-                  <p className="mt-1 text-xl font-semibold text-foreground">{fmtRate(data.ledger.summary.claude_hit_rate)}</p>
+                  <p className="mt-1 num text-3xl font-semibold text-foreground">{fmtRate(data.ledger.summary.claude_hit_rate)}</p>
                   <p className="text-xs text-secondary-text">{data.ledger.summary.claude_hits} / {data.ledger.summary.claude_total}</p>
                 </div>
                 <div className="rounded-xl border border-border/60 bg-card/50 p-3">
                   <p className="text-xs text-secondary-text">对照记录</p>
-                  <p className="mt-1 text-xl font-semibold text-foreground">{data.ledger.summary.total}</p>
+                  <p className="mt-1 num text-3xl font-semibold text-foreground">{data.ledger.summary.total}</p>
                   <p className="text-xs text-secondary-text">条</p>
                 </div>
                 <div className="rounded-xl border border-border/60 bg-card/50 p-3">
                   <p className="text-xs text-secondary-text">最近明细</p>
-                  <p className="mt-1 text-xl font-semibold text-foreground">{data.ledger.recent.length}</p>
+                  <p className="mt-1 num text-3xl font-semibold text-foreground">{data.ledger.recent.length}</p>
                   <p className="text-xs text-secondary-text">条</p>
                 </div>
               </div>
@@ -306,8 +308,8 @@ const OverviewPage: React.FC = () => {
                         <th className="py-2 pr-3 font-medium">代码</th>
                         <th className="py-2 pr-3 font-medium">系统结论</th>
                         <th className="py-2 pr-3 font-medium">Muse 判断</th>
-                        <th className="py-2 pr-3 font-medium">收盘</th>
-                        <th className="py-2 pr-3 font-medium">次日涨跌</th>
+                        <th className="py-2 pr-3 text-right font-medium">收盘</th>
+                        <th className="py-2 pr-3 text-right font-medium">次日涨跌</th>
                         <th className="py-2 pr-3 font-medium">系统</th>
                         <th className="py-2 font-medium">Muse</th>
                       </tr>
@@ -319,8 +321,8 @@ const OverviewPage: React.FC = () => {
                           <td className="py-2 pr-3">{row.code}</td>
                           <td className="py-2 pr-3">{row.dsa_verdict ?? '—'}{row.dsa_score !== null ? `（${fmtNum(row.dsa_score, 0)}）` : ''}</td>
                           <td className="py-2 pr-3">{row.claude_view ?? '—'}</td>
-                          <td className="py-2 pr-3">{fmtNum(row.close)}</td>
-                          <td className={cn('py-2 pr-3', toneClass(row.next_change_pct))}>{fmtPct(row.next_change_pct)}</td>
+                          <td className="num py-2 pr-3 text-right">{fmtNum(row.close)}</td>
+                          <td className={cn('num py-2 pr-3 text-right', toneClass(row.next_change_pct))}>{fmtPct(row.next_change_pct)}</td>
                           <td className="py-2 pr-3">{hitBadge(row.hit_dsa)}</td>
                           <td className="py-2">{hitBadge(row.hit_claude)}</td>
                         </tr>
@@ -331,17 +333,17 @@ const OverviewPage: React.FC = () => {
               )}
             </SectionCard>
 
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div className="grid items-start gap-4 xl:grid-cols-2">
               <SectionCard title="商品价格" subtitle="钨精矿、APT（仲钨酸铵）、镨钕等，过期数据会标注">
                 {data.commodities.length === 0 ? <EmptyLine text="暂无商品价格数据" /> : (
                   <ul className="divide-y divide-border/50">
                     {data.commodities.map((c) => (
-                      <li key={c.symbol} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
-                        <span className="font-medium text-foreground">{c.name ?? c.symbol}</span>
+                      <li key={c.symbol} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-0.5 py-2 text-sm">
+                        <span className="min-w-0 truncate font-medium text-foreground">{c.name ?? c.symbol}</span>
                         {c.stale ? <Badge variant="warning">数据已过期</Badge> : null}
-                        <span className="ml-auto text-foreground">{fmtNum(c.price)} {c.unit ?? ''}</span>
-                        <span className={cn('w-20 text-right', toneClass(c.week_change_pct))}>周 {fmtPct(c.week_change_pct)}</span>
-                        <span className="w-full text-xs text-secondary-text">{c.date ?? '—'}{c.source ? ` · ${c.source}` : ''}</span>
+                        <span className="num whitespace-nowrap text-right text-foreground">{c.price == null ? '—' : `${fmtNum(c.price)} ${c.unit ?? ''}`.trim()}</span>
+                        <span className={cn('num w-24 whitespace-nowrap text-right', toneClass(c.week_change_pct))}>周 {fmtPct(c.week_change_pct)}</span>
+                        <span className="col-span-3 text-xs text-secondary-text">{c.date ?? '—'}{c.source ? ` · ${c.source}` : ''}</span>
                       </li>
                     ))}
                   </ul>
@@ -350,11 +352,11 @@ const OverviewPage: React.FC = () => {
 
               <SectionCard title="同行对比" subtitle="个股涨跌相对同行中位数的强弱">
                 {data.peers.length === 0 ? <EmptyLine text="暂无同行对比数据" /> : (
-                  <div className="flex flex-col gap-3">
+                  <div className="flex flex-col gap-4">
                     {data.peers.map((group) => (
                       <div key={group.code} className="rounded-xl border border-border/60 bg-card/50 p-3 text-sm">
                         <div className="flex flex-wrap gap-x-3 gap-y-1">
-                          <span className="font-medium text-foreground">{group.code}</span>
+                          <span className="font-medium text-foreground">{data.holdings.find((h) => h.code === group.code)?.name ?? group.code}</span>{data.holdings.some((h) => h.code === group.code && h.name) ? <span className="text-xs text-secondary-text">{group.code}</span> : null}
                           <span className="text-secondary-text">同行中位 <span className={toneClass(group.median_change_pct)}>{fmtPct(group.median_change_pct)}</span></span>
                           <span className="text-secondary-text">相对强弱 <span className={toneClass(group.relative_strength)}>{fmtPct(group.relative_strength)}</span></span>
                         </div>
@@ -412,7 +414,7 @@ const OverviewPage: React.FC = () => {
               )}
             </SectionCard>
 
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div className="grid items-start gap-4 xl:grid-cols-2">
               <SectionCard title="公告动态" subtitle="自选股最新公告，高优先关键词会推送">
                 {data.announcements.length === 0 ? <EmptyLine text="暂无公告" /> : (
                   <ul className="divide-y divide-border/50">
@@ -425,7 +427,7 @@ const OverviewPage: React.FC = () => {
                               <Badge variant={a.priority === 'high' ? 'danger' : 'default'}>{a.priority === 'high' ? '重要' : a.priority === 'medium' ? '一般' : a.priority === 'low' ? '普通' : '公告'}</Badge>
                             ) : null}
                             {a.code ? <span className="text-xs text-secondary-text">{a.code}</span> : null}
-                            <span className="text-xs text-secondary-text">{a.published_at ?? ''}</span>
+                            <span className="num text-xs text-secondary-text">{fmtDateTimeZh(a.published_at)}</span>
                           </div>
                           {a.url ? (
                             <a href={a.url} target="_blank" rel="noreferrer" className="mt-0.5 block text-foreground hover:text-cyan hover:underline">{a.title}</a>
@@ -446,8 +448,7 @@ const OverviewPage: React.FC = () => {
                     {data.newsnow.sources.map((s) => (
                       <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
                         <span className="font-medium text-foreground">{s.name ?? s.id}</span>
-                        <span className="text-xs text-secondary-text">{s.id}</span>
-                        {s.error ? (
+                                                {s.error ? (
                           <span className="ml-auto text-danger">{s.error}</span>
                         ) : (
                           <span className="ml-auto text-secondary-text">{fmtNum(s.count, 0)} 条</span>

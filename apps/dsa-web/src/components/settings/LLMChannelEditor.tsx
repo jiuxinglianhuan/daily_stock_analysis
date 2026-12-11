@@ -504,7 +504,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
         role="button"
         tabIndex={0}
       >
-        <span className={`w-4 shrink-0 text-[11px] text-muted-text transition-transform ${expanded ? 'rotate-90' : ''}`}>▶</span>
+        <span className={`w-4 shrink-0 text-xs text-muted-text transition-transform ${expanded ? 'rotate-90' : ''}`}>▶</span>
 
         <input
           type="checkbox"
@@ -522,7 +522,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
               {channel.protocol}
             </Badge>
           </div>
-          <p className="mt-0.5 truncate text-[11px] text-secondary-text">
+          <p className="mt-0.5 truncate text-xs text-secondary-text">
             {modelCount > 0 ? text.modelCountConfigured(modelCount) : text.modelCountEmpty}
           </p>
         </div>
@@ -659,7 +659,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
           {showProviderTemplateDetails ? (
             <div className="space-y-2 rounded-xl border border-[var(--settings-border)] bg-[var(--settings-surface-hover)] p-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-medium text-muted-text">{text.configReferenceTitle}</span>
+                <span className="text-xs font-medium text-muted-text">{text.configReferenceTitle}</span>
                 {providerCapabilities.map((capability) => {
                   const capabilityMeta = getProviderCapabilityMeta(capability, language);
                   return (
@@ -674,10 +674,10 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
                 })}
               </div>
               {providerHint ? (
-                <p className="text-[11px] leading-5 text-secondary-text">{providerHint}</p>
+                <p className="text-xs leading-5 text-secondary-text">{providerHint}</p>
               ) : null}
               {providerSources.length > 0 ? (
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-5 text-secondary-text">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-secondary-text">
                   <span>{text.officialSourcesPrefix}</span>
                   {providerSources.map((source) => (
                     <a
@@ -692,7 +692,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
                   ))}
                 </p>
               ) : null}
-              <p className="text-[11px] leading-5 text-muted-text">
+              <p className="text-xs leading-5 text-muted-text">
                 {text.capabilityReferenceDisclaimer}
               </p>
             </div>
@@ -726,7 +726,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
                 type="button"
                 variant="settings-secondary"
                 size="sm"
-                className="px-3 text-[11px] shadow-none"
+                className="px-3 text-xs shadow-none"
                 disabled={busy}
                 onClick={() => onDiscoverModels(channel)}
               >
@@ -744,7 +744,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
               </span>
             </div>
             {discoveryHint ? (
-              <p className="text-[11px] text-secondary-text">
+              <p className="text-xs text-secondary-text">
                 {discoveryHint}
               </p>
             ) : null}
@@ -803,7 +803,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
             </div>
 
             {manualOnlyModels.length > 0 ? (
-              <p className="text-[11px] text-secondary-text">
+              <p className="text-xs text-secondary-text">
                 {text.extraManualModelsPrefix}{manualOnlyModels.join(text.listSeparator)}
               </p>
             ) : null}
@@ -814,7 +814,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
               type="button"
               variant="settings-secondary"
               size="sm"
-              className="px-3 text-[11px] shadow-none"
+              className="px-3 text-xs shadow-none"
               disabled={busy}
               onClick={() => onTest(channel)}
             >
@@ -833,12 +833,12 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
                   {testText}
                 </span>
                 {selectedModels[0] ? (
-                  <p className="text-[11px] text-secondary-text">
+                  <p className="text-xs text-secondary-text">
                     {text.firstModelTestNote(selectedModels[0])}
                   </p>
                 ) : null}
                 {testHint ? (
-                  <p className="text-[11px] text-secondary-text">
+                  <p className="text-xs text-secondary-text">
                     {testHint}
                   </p>
                 ) : null}
@@ -850,7 +850,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="flex items-center gap-1.5">
-                  <p className="text-[11px] font-medium text-muted-text">{text.capabilitySectionTitle}</p>
+                  <p className="text-xs font-medium text-muted-text">{text.capabilitySectionTitle}</p>
                   <SettingsHelpButton
                     fieldKey="LLM_CHANNEL_CAPABILITY_CHECKS"
                     title={text.capabilityHelpTitle}
@@ -859,7 +859,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
                     docs={text.helpDocs}
                   />
                 </div>
-                <p className="mt-0.5 text-[11px] text-secondary-text">
+                <p className="mt-0.5 text-xs text-secondary-text">
                   {text.capabilitySectionDesc}
                 </p>
               </div>
@@ -867,7 +867,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
                 type="button"
                 variant="settings-secondary"
                 size="sm"
-                className="px-3 text-[11px] shadow-none"
+                className="px-3 text-xs shadow-none"
                 disabled={busy || capabilityBusy || selectedCapabilities.length === 0}
                 onClick={() => onCheckCapabilities(channel)}
               >
@@ -878,7 +878,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
             <div className="flex flex-wrap gap-2">
               {runtimeCapabilityOptions.map((option) => (
                 <Tooltip key={option.value} content={option.hint}>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 py-1 text-[11px] text-secondary-text">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--settings-border)] bg-[var(--settings-surface)] px-2 py-1 text-xs text-secondary-text">
                     <input
                       type="checkbox"
                       checked={selectedCapabilities.includes(option.value)}
@@ -905,7 +905,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
                   {capabilityText}
                 </p>
                 {capabilityHint ? (
-                  <p className="text-[11px] text-secondary-text">{capabilityHint}</p>
+                  <p className="text-xs text-secondary-text">{capabilityHint}</p>
                 ) : null}
               </div>
             ) : null}
@@ -2748,7 +2748,7 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
             <div className="flex items-center justify-between px-1">
               <span className="text-xs font-medium uppercase tracking-wider text-muted-text">{text.channelListTitle}</span>
               {channels.length > 0 ? (
-                <span className="text-[10px] text-muted-text">{text.enabledChannelsSummary(channels.filter((c) => c.enabled).length, channels.length)}</span>
+                <span className="text-xs text-muted-text">{text.enabledChannelsSummary(channels.filter((c) => c.enabled).length, channels.length)}</span>
               ) : null}
             </div>
 
@@ -2786,7 +2786,7 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
               <div className="mb-4 flex items-center justify-between">
                 <div>
                   <span className="settings-accent-text text-xs font-medium uppercase tracking-wider">{text.runtimeSectionTitle}</span>
-                  <p className="mt-1 text-[11px] text-muted-text">{text.runtimeSectionDesc}</p>
+                  <p className="mt-1 text-xs text-muted-text">{text.runtimeSectionDesc}</p>
                 </div>
                 <Badge variant="default" className="border-[var(--settings-border)] bg-[var(--settings-surface-hover)] text-muted-text">{text.runtimeBadge}</Badge>
               </div>
@@ -2811,7 +2811,7 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
                   />
                   <span className="w-8 text-right text-sm text-secondary-text">{runtimeConfig.temperature}</span>
                 </div>
-                <p className="mt-1 text-[11px] text-secondary-text">
+                <p className="mt-1 text-xs text-secondary-text">
                   {text.temperatureDesc}
                 </p>
               </div>
@@ -2890,7 +2890,7 @@ export const LLMChannelEditor: React.FC<LLMChannelEditorProps> = ({
                         </label>
                       ))}
                     </div>
-                    <p className="mt-1 text-[11px] text-secondary-text">
+                    <p className="mt-1 text-xs text-secondary-text">
                       {text.fallbackModelsDesc}
                     </p>
                   </div>

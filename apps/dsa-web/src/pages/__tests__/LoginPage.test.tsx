@@ -127,6 +127,6 @@ describe('LoginPage', () => {
     fireEvent.change(totpInput, { target: { value: '123456' } });
     fireEvent.click(screen.getByRole('button', { name: '授权进入工作台' }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/settings', { replace: true }));
-    expect(login).toHaveBeenNthCalledWith(2, 'passwd6', undefined, '123456');
+    expect(login).toHaveBeenNthCalledWith(2, 'passwd6', undefined, '123456', true);
   });
 });

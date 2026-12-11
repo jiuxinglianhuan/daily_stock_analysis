@@ -67,38 +67,38 @@ export const Shell: React.FC<ShellProps> = ({ children }) => {
         aria-hidden={paletteOpen ? true : undefined}
         inert={paletteOpen || undefined}
       >
-        <div className="mx-auto flex min-h-screen w-full max-w-[1680px] px-3 py-3 sm:px-4 lg:px-5">
+        <div className="mx-auto flex min-h-screen w-full max-w-[1760px] px-3 py-3 sm:px-4 lg:px-6 lg:py-4">
           <aside
-            className="sticky top-3 hidden max-h-[calc(100vh-1.5rem)] w-[148px] shrink-0 self-start flex-col overflow-hidden rounded-[1.5rem] border border-[var(--shell-sidebar-border)] bg-card/72 p-2 shadow-soft-card backdrop-blur-sm lg:flex"
+            className="sticky top-4 hidden h-[calc(100vh-2rem)] w-[212px] shrink-0 self-start flex-col overflow-hidden rounded-2xl border border-[var(--shell-sidebar-border)] bg-card/72 p-3 shadow-soft-card backdrop-blur-sm lg:flex"
             aria-label={t('layout.desktopSidebar')}
           >
-            <SidebarNav variant="rail" />
+            <SidebarNav variant="rail" dataStatusLabel={statusMeta[dataStatus].label} />
           </aside>
 
-          <div className="flex min-w-0 flex-1 flex-col lg:pl-3">
+          <div className="flex min-w-0 flex-1 flex-col lg:pl-4">
             <header className="sticky top-3 z-40 mb-3 flex items-center gap-2 rounded-2xl border border-border/70 bg-card/85 px-2.5 py-2 shadow-soft-card backdrop-blur-md">
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
                 aria-label={t('palette.open')}
-                className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-border/60 bg-background/60 px-3 py-1.5 text-left text-xs text-secondary-text transition-colors hover:bg-hover hover:text-foreground sm:max-w-md"
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-border/60 bg-background/60 px-3.5 py-2 text-left text-sm text-secondary-text transition-colors hover:bg-hover hover:text-foreground sm:max-w-md"
               >
                 <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">快捷跳转 / 搜索股票…</span>
-                <kbd className="ml-auto hidden rounded border border-border/70 bg-background/70 px-1 py-0.5 font-mono text-[10px] text-muted-text sm:inline">⌘K</kbd>
+                <kbd className="ml-auto hidden rounded border border-border/70 bg-background/70 px-1 py-0.5 font-mono text-xs text-muted-text sm:inline">⌘K</kbd>
               </button>
               <div className="ml-auto flex shrink-0 items-center gap-2">
                 <DesktopUpdateIndicator />
-                <span className="hidden items-center gap-1.5 text-xs text-secondary-text md:inline-flex" role="status">
+                <span className="hidden items-center gap-1.5 text-[13px] text-secondary-text md:inline-flex" role="status">
                   <span className={cn('h-2 w-2 rounded-full', statusMeta[dataStatus].dot)} aria-hidden="true" />
                   {statusMeta[dataStatus].label}
                 </span>
-                <span className="hidden text-xs text-secondary-text sm:inline">{todayLabel}</span>
+                <span className="hidden text-[13px] text-secondary-text sm:inline">{todayLabel}</span>
                 <button
                   type="button"
                   onClick={() => window.location.reload()}
                   aria-label="刷新页面"
-                  className="inline-flex items-center gap-1 rounded-xl border border-border/70 bg-card/85 px-2.5 py-1.5 text-xs font-medium text-secondary-text transition-colors hover:bg-hover hover:text-foreground"
+                  className="inline-flex items-center gap-1 rounded-xl border border-border/70 bg-card/85 px-3 py-2 text-[13px] font-medium text-secondary-text transition-colors hover:bg-hover hover:text-foreground"
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span className="hidden sm:inline">刷新</span>
@@ -122,7 +122,7 @@ export const Shell: React.FC<ShellProps> = ({ children }) => {
               to={to}
               aria-label={label}
               className={({ isActive }) => cn(
-                'flex flex-col items-center gap-0.5 py-2 text-[11px] leading-none text-secondary-text',
+                'flex flex-col items-center gap-0.5 py-2 text-xs leading-none text-secondary-text',
                 isActive ? 'font-semibold text-[hsl(var(--primary))]' : '',
               )}
             >

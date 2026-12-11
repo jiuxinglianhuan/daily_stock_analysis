@@ -300,7 +300,7 @@ export const SettingsField: React.FC<SettingsFieldProps> = ({
         )}
 
         {schema?.isSensitive ? (
-          <p className="mt-2 text-[11px] leading-5 text-secondary-text">
+          <p className="mt-2 text-xs leading-5 text-secondary-text">
             {t('settings.fieldSensitiveHint')}
             {isMultiValue ? t('settings.fieldSensitiveMultiHint') : ''}
           </p>

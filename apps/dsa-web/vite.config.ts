@@ -95,11 +95,17 @@ export const resolveAppRevision = ({
   || 'unknown'
 )
 
-const releaseVersion = normalizeVersion(
-  process.env.DSA_WEB_VERSION
+const versionFile = path.join(repoRoot, 'VERSION')
+const fileVersion = existsSync(versionFile)
+  ? readFileSync(versionFile, 'utf-8').trim()
+  : ''
+const envVersion = (process.env.DSA_WEB_VERSION
   || process.env.RELEASE_TAG
-  || (process.env.GITHUB_REF_TYPE === 'tag' ? process.env.GITHUB_REF_NAME : ''),
-)
+  || (process.env.GITHUB_REF_TYPE === 'tag' ? process.env.GITHUB_REF_NAME : '')
+  || '').trim()
+const releaseVersion = (envVersion && envVersion !== placeholderVersion)
+  ? envVersion
+  : fileVersion
 const packageVersion = normalizeVersion(packageJson.version)
 const gitDescription = normalizeVersion(runGit(['describe', '--tags', '--always', '--dirty']))
 const appVersion = releaseVersion

@@ -128,8 +128,18 @@ export default {
         '3xl': '20px',
       },
       fontSize: {
-        xxs: '10px',
-        label: '11px',
+        // Unified type scale (fork31 layout pass): auxiliary 12-13, body 14,
+        // card title 16, page title 20-22, key numbers 24-28.
+        xxs: ['11px', { lineHeight: '15px' }],
+        label: ['12px', { lineHeight: '16px' }],
+        xs: ['12.5px', { lineHeight: '18px' }],
+        sm: ['14px', { lineHeight: '21px' }],
+        base: ['15px', { lineHeight: '23px' }],
+        lg: ['16px', { lineHeight: '24px' }],
+        xl: ['20px', { lineHeight: '28px' }],
+        '2xl': ['22px', { lineHeight: '30px' }],
+        '3xl': ['26px', { lineHeight: '32px' }],
+        '4xl': ['30px', { lineHeight: '36px' }],
       },
       spacing: {
         18: '4.5rem',

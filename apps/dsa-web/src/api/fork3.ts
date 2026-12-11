@@ -236,6 +236,7 @@ export type Fork3ApiKeyCreated = {
 
 export type Fork3TotpStatus = { enabled: boolean; pending: boolean };
 export type Fork3TotpSetup = { secret: string; otpauth_url: string };
+export type Fork3TrustedDevice = { id: string; label: string; created_at: string; expires_at: string; last_used_at: string | null; current: boolean };
 
 export type Fork3HoldingPlan = {
   code: string;
@@ -325,6 +326,16 @@ export const fork3Api = {
 
   async disableTotp(password: string, code: string): Promise<{ ok: boolean }> {
     const { data } = await apiClient.post<{ ok: boolean }>(`${BASE}/totp/disable`, { password, code });
+    return data;
+  },
+
+  async listTrustedDevices(): Promise<{ devices: Fork3TrustedDevice[] }> {
+    const { data } = await apiClient.get<{ devices: Fork3TrustedDevice[] }>(`${BASE}/trusted-devices`);
+    return data;
+  },
+
+  async revokeTrustedDevice(id: string): Promise<{ ok: boolean }> {
+    const { data } = await apiClient.delete<{ ok: boolean }>(`${BASE}/trusted-devices/${encodeURIComponent(id)}`);
     return data;
   },
 

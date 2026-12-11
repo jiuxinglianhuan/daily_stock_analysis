@@ -420,7 +420,7 @@ const FirstRunSetupCard: React.FC<FirstRunSetupCardProps> = ({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-sm font-semibold text-foreground">{check.title}</p>
-                      <span className="rounded-full border settings-border bg-background/60 px-2 py-0.5 text-[11px] font-medium text-muted-text">
+                      <span className="rounded-full border settings-border bg-background/60 px-2 py-0.5 text-xs font-medium text-muted-text">
                         {getSetupCheckStatusLabel(check, t)}
                       </span>
                     </div>
@@ -1513,11 +1513,11 @@ const SettingsPage: React.FC = () => {
   );
 
   return (
-    <div className="settings-page min-h-full px-4 pb-6 pt-4 md:px-6">
+    <div className="settings-page min-h-full px-0 pb-8 pt-0">
       <div className="mb-4 rounded-lg border settings-border bg-card/90 px-4 py-4 shadow-soft-card backdrop-blur-sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">{t('settings.pageTitle')}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">{t('settings.pageTitle')}</h1>
             <p className="max-w-3xl text-xs leading-5 text-muted-text sm:text-sm sm:leading-6">
               {t('settings.pageDescription')}
             </p>
@@ -1567,7 +1567,7 @@ const SettingsPage: React.FC = () => {
 
         {!isLoading ? (
           <div className="mt-3 flex flex-col gap-2 border-t border-[var(--settings-border-soft)] pt-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1 max-w-md">
+            <div className="relative min-w-0 flex-1 max-w-xl">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-text" aria-hidden="true" />
               <input
                 type="search"
@@ -1575,7 +1575,7 @@ const SettingsPage: React.FC = () => {
                 onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder={t('settings.searchPlaceholder')}
                 aria-label={t('settings.searchPlaceholder')}
-                className="w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] py-1.5 pl-8 pr-8 text-xs text-foreground placeholder:text-muted-text focus:border-[hsl(var(--primary))] focus:outline-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
+                className="w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] py-2 pl-8 pr-8 text-sm text-foreground placeholder:text-muted-text focus:border-[hsl(var(--primary))] focus:outline-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
               />
               {searchQuery ? (
                 <button
@@ -1661,14 +1661,12 @@ const SettingsPage: React.FC = () => {
         </section>
       ) : null}
 
-      <section id="appearance" className="mb-4 space-y-3">
-        <div>
+      <section id="appearance" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border settings-border bg-card/90 px-4 py-3">
+        <div className="min-w-0">
           <h2 className="text-base font-semibold text-foreground">外观</h2>
           <p className="mt-0.5 text-xs text-muted-text">界面语言固定中文；这里选浅色、深色或跟随系统。</p>
         </div>
-        <div className="rounded-lg border settings-border bg-card/90 px-4 py-3">
-          <ThemeToggle />
-        </div>
+        <ThemeToggle />
       </section>
 
       <section id="notify" className="mb-4">
@@ -1691,7 +1689,7 @@ const SettingsPage: React.FC = () => {
       {isLoading ? (
         <SettingsLoading />
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[212px_minmax(0,1fr)]">
           <aside className="lg:sticky lg:top-4 lg:self-start">
             <SettingsCategoryNav
               categories={categories}
@@ -1718,7 +1716,7 @@ const SettingsPage: React.FC = () => {
                         key={`${category}:${item.key}`}
                         className="overflow-hidden rounded-lg border border-[var(--settings-border)] bg-[var(--settings-surface)]"
                       >
-                        <div className="flex items-center justify-between border-b border-[var(--settings-border-soft)] bg-background/40 px-3 py-1.5 text-[11px] text-muted-text">
+                        <div className="flex items-center justify-between border-b border-[var(--settings-border-soft)] bg-background/40 px-3 py-1.5 text-xs text-muted-text">
                           <span>{categoryTitle}</span>
                           <button
                             type="button"
@@ -1840,7 +1838,7 @@ const SettingsPage: React.FC = () => {
                   className={`grid grid-cols-1 gap-3 ${shouldShowDesktopVersionCard ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}
                 >
                   <div className="rounded-2xl border settings-border bg-background/40 px-4 py-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-text">
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-text">
                       {t('settings.versionWebui')}
                     </p>
                     <p className="mt-2 break-all font-mono text-sm text-foreground">
@@ -1848,7 +1846,7 @@ const SettingsPage: React.FC = () => {
                     </p>
                   </div>
                   <div className="rounded-2xl border settings-border bg-background/40 px-4 py-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-text">
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-text">
                       {t('settings.versionRevision')}
                     </p>
                     <p className="mt-2 break-all font-mono text-sm text-foreground">
@@ -1856,7 +1854,7 @@ const SettingsPage: React.FC = () => {
                     </p>
                   </div>
                   <div className="rounded-2xl border settings-border bg-background/40 px-4 py-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-text">
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-text">
                       {t('settings.versionBuildTime')}
                     </p>
                     <p className="mt-2 break-all font-mono text-sm text-foreground">
@@ -1865,7 +1863,7 @@ const SettingsPage: React.FC = () => {
                   </div>
                   {shouldShowDesktopVersionCard ? (
                     <div className="rounded-2xl border settings-border bg-background/40 px-4 py-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-text">
+                      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-text">
                         {t('settings.versionDesktop')}
                       </p>
                       <p className="mt-2 break-all font-mono text-sm text-foreground">

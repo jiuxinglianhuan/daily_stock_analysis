@@ -2948,3 +2948,31 @@ textarea {
   font-variant-numeric: tabular-nums slashed-zero;
   font-feature-settings: "tnum" 1, "zero" 1;
 }
+
+/* =========================================
+   Fork31 unified typography / layout tokens
+   auxiliary 12-13 · body 14 · card title 16
+   page title 20-22 · key numbers 24-28
+   ========================================= */
+:root {
+  --fs-aux: 12.5px;
+  --fs-body: 14px;
+  --fs-card-title: 16px;
+  --fs-page-title: 22px;
+  --fs-key-number: 26px;
+  --card-padding: 20px;
+  --card-radius: 16px;
+  --section-gap: 16px;
+}
+@layer base {
+  body {
+    font-size: var(--fs-body);
+    line-height: 1.55;
+  }
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+}
+.num, .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

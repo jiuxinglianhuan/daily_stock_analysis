@@ -17,9 +17,10 @@ type AuthContextValue = {
   passwordChangeable: boolean;
   setupState: 'enabled' | 'password_retained' | 'no_password';
   totpEnabled: boolean;
+  trustedDevice: boolean;
   isLoading: boolean;
   loadError: ParsedApiError | null;
-  login: (password: string, passwordConfirm?: string, totpCode?: string) => Promise<{ success: boolean; error?: ParsedApiError }>;
+  login: (password: string, passwordConfirm?: string, totpCode?: string, rememberDevice?: boolean) => Promise<{ success: boolean; error?: ParsedApiError }>;
   changePassword: (
     currentPassword: string,
     newPassword: string,
@@ -56,6 +57,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [passwordChangeable, setPasswordChangeable] = useState(false);
   const [setupState, setSetupState] = useState<'enabled' | 'password_retained' | 'no_password'>('no_password');
   const [totpEnabled, setTotpEnabled] = useState(false);
+  const [trustedDevice, setTrustedDevice] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<ParsedApiError | null>(null);
   const mountedRef = useRef(true);
@@ -89,6 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setPasswordChangeable(status.passwordChangeable ?? false);
       setSetupState(status.setupState);
       setTotpEnabled(status.totpEnabled ?? false);
+      setTrustedDevice(status.trustedDevice ?? false);
       if (status.authEnabled && !status.loggedIn) {
         useStockPoolStore.getState().resetDashboardState();
       }
@@ -101,6 +104,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setPasswordChangeable(false);
       setSetupState('no_password');
       setTotpEnabled(false);
+      setTrustedDevice(false);
       useStockPoolStore.getState().resetDashboardState();
     } finally {
       if (isLatestRequest()) {
@@ -117,9 +121,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (
       password: string,
       passwordConfirm?: string,
-      totpCode?: string
+      totpCode?: string,
+      rememberDevice = true
     ): Promise<{ success: boolean; error?: ParsedApiError }> => {
-      const credentialsKey = JSON.stringify([password, passwordConfirm ?? null, totpCode ?? null]);
+      const credentialsKey = JSON.stringify([password, passwordConfirm ?? null, totpCode ?? null, rememberDevice]);
       if (loginPromiseRef.current && loginCredentialsKeyRef.current === credentialsKey) {
         return loginPromiseRef.current;
       }
@@ -127,9 +132,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const pending = (async () => {
         try {
           if (totpCode) {
-            await authApi.login(password, passwordConfirm, totpCode);
+            await authApi.login(password, passwordConfirm, totpCode, rememberDevice);
           } else {
-            await authApi.login(password, passwordConfirm);
+            await authApi.login(password, passwordConfirm, undefined, rememberDevice);
           }
           if (mountedRef.current) {
             await fetchStatus();
@@ -204,6 +209,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         passwordChangeable,
         setupState,
         totpEnabled,
+        trustedDevice,
         isLoading,
         loadError,
         login,

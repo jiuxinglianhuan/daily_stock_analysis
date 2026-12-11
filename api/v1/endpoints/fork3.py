@@ -201,7 +201,33 @@ async def totp_disable(request: Request, body: TotpDisableRequest):
     if not verify_login_code(body.code):
         return JSONResponse(status_code=400, content={"error": "totp_invalid", "message": "验证码不正确"})
     disable_totp()
+    try:
+        from src.fork3.trusted_devices import revoke_all_trusted_devices
+
+        revoke_all_trusted_devices()
+    except Exception:
+        pass
     return {"ok": True}
+
+
+@router.get("/trusted-devices", summary="可信设备列表（仅会话）")
+async def trusted_devices(request: Request):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.trusted_devices import COOKIE_NAME as TRUSTED_COOKIE, list_trusted_devices
+
+    return {"devices": list_trusted_devices(request.cookies.get(TRUSTED_COOKIE))}
+
+
+@router.delete("/trusted-devices/{device_id}", summary="撤销可信设备（立即失效，仅会话）")
+async def delete_trusted_device(request: Request, device_id: str):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.trusted_devices import revoke_trusted_device
+
+    return {"ok": revoke_trusted_device(device_id)}
 
 
 # ---- 数据喂入 --------------------------------------------------------------

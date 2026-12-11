@@ -72,7 +72,7 @@ export const StrategyFactorBlueprint: React.FC<{
           <Layers className="h-3.5 w-3.5 text-cyan" />
           <span>{qcopy.blueprintTitle}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {strategy.requiresDailyFeatures ? (
             <span className="rounded-md border border-cyan/30 bg-cyan/10 px-2 py-0.5 font-medium text-cyan">
               {qcopy.dailyFeaturesRequired}
@@ -108,16 +108,16 @@ export const StrategyFactorBlueprint: React.FC<{
       </div>
 
       {weightEntries.length > 0 ? (
-        <div className="mt-2.5 flex flex-wrap gap-2">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {weightEntries.map(([key, weight]) => {
             const rawPct = (weight / totalWeight) * 100;
             const pctText = rawPct > 0 && rawPct < 1 ? '<1%' : `${Math.round(rawPct)}%`;
             return (
               <div
                 key={key}
-                className="flex min-w-[110px] flex-1 basis-[120px] flex-col gap-1 rounded-lg border border-border/70 bg-card/85 px-2.5 py-1.5"
+                className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border/70 bg-card/85 px-3 py-2"
               >
-                <div className="flex items-center justify-between text-[11px]">
+                <div className="flex items-center justify-between text-xs">
                   <span className="text-secondary-text">{getFactorLabel(language, key)}</span>
                   <span className="font-mono font-semibold text-cyan">{pctText}</span>
                 </div>
@@ -256,7 +256,7 @@ export const CandidateComparisonMatrix: React.FC<{
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-cyan/30 bg-card px-2 py-1 font-medium text-foreground">
             <span>
               {pinned.name || pinned.code}{' '}
-              <span className="font-mono text-[11px] font-normal text-secondary-text">
+              <span className="font-mono text-xs font-normal text-secondary-text">
                 ({pinned.code})
               </span>
             </span>
@@ -311,7 +311,7 @@ export const CandidateComparisonMatrix: React.FC<{
           <BarChart3 className="h-4 w-4 text-cyan" />
           <span>{qcopy.compareTitle}</span>
           {candidates.length < 3 ? (
-            <span className="rounded-full border border-cyan/25 bg-card/80 px-2 py-0.5 text-[11px] font-normal text-secondary-text">
+            <span className="rounded-full border border-cyan/25 bg-card/80 px-2 py-0.5 text-xs font-normal text-secondary-text">
               {qcopy.compareLimitHint}
             </span>
           ) : null}
@@ -336,7 +336,7 @@ export const CandidateComparisonMatrix: React.FC<{
                   <div className="flex items-center justify-between gap-2">
                     <span>
                       {c.name || c.code}{' '}
-                      <span className="font-mono text-[11px] font-normal text-secondary-text">
+                      <span className="font-mono text-xs font-normal text-secondary-text">
                         ({c.code})
                       </span>
                     </span>

@@ -105,3 +105,57 @@ def test_totp_login_flow(client):
     # 带验证码通过
     resp = _login(client, totpCode=totp_code(secret))
     assert resp.status_code == 200
+
+
+def test_trusted_device_remember_revoke_and_unchecked(client):
+    _login(client)
+    secret = client.post("/api/v1/fork3/totp/setup").json()["secret"]
+    from src.fork3.totp import totp_code
+
+    assert client.post("/api/v1/fork3/totp/enable", json={"code": totp_code(secret)}).status_code == 200
+
+    ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Safari/537.36"}
+    device = TestClient(client.app)
+    resp = device.post("/api/v1/auth/login", headers=ua,
+                       json={"password": "test-password-123", "totpCode": totp_code(secret), "rememberDevice": True})
+    assert resp.status_code == 200
+    set_cookie = resp.headers.get("set-cookie", "")
+    assert "dsa_trusted_device=" in set_cookie
+    assert "HttpOnly" in set_cookie and "Max-Age=2592000" in set_cookie
+    trusted_cookie = device.cookies.get("dsa_trusted_device")
+    assert trusted_cookie
+
+    # 同设备只输密码免验证码；状态接口标记可信
+    assert device.get("/api/v1/auth/status", headers=ua).json()["trustedDevice"] is True
+    device.cookies.delete("dsa_session")
+    assert device.post("/api/v1/auth/login", headers=ua, json={"password": "test-password-123"}).status_code == 200
+
+    # 换浏览器指纹不认
+    other = TestClient(client.app)
+    other.cookies.set("dsa_trusted_device", trusted_cookie)
+    resp = other.post("/api/v1/auth/login",
+                      headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X) Firefox/140.0"},
+                      json={"password": "test-password-123"})
+    assert resp.status_code == 401 and resp.json()["error"] == "totp_required"
+
+    # 篡改签名不认
+    tampered = TestClient(client.app)
+    tampered.cookies.set("dsa_trusted_device", trusted_cookie[:-2] + "xx")
+    assert tampered.post("/api/v1/auth/login", headers=ua,
+                         json={"password": "test-password-123"}).status_code == 401
+
+    # 设置里可见并可撤销，撤销立即失效
+    devices = device.get("/api/v1/fork3/trusted-devices").json()["devices"]
+    assert len(devices) == 1 and devices[0]["current"] is True
+    assert "Windows" in devices[0]["label"] and "Chrome" in devices[0]["label"]
+    assert device.delete(f"/api/v1/fork3/trusted-devices/{devices[0]['id']}").json()["ok"] is True
+    device.cookies.delete("dsa_session")
+    resp = device.post("/api/v1/auth/login", headers=ua, json={"password": "test-password-123"})
+    assert resp.status_code == 401 and resp.json()["error"] == "totp_required"
+
+    # 未勾选记住：验证码通过但不发可信 Cookie
+    resp = device.post("/api/v1/auth/login", headers=ua,
+                       json={"password": "test-password-123", "totpCode": totp_code(secret), "rememberDevice": False})
+    assert resp.status_code == 200
+    assert "dsa_trusted_device=" not in resp.headers.get("set-cookie", "")
+    assert device.get("/api/v1/fork3/trusted-devices").json()["devices"] == []

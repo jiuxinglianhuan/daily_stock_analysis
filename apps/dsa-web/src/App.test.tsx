@@ -101,6 +101,7 @@ function makeAuthState(overrides: Partial<AuthState> = {}): AuthState {
     passwordChangeable: false,
     setupState: 'no_password',
     totpEnabled: false,
+    trustedDevice: false,
     isLoading: false,
     loadError: null,
     login: vi.fn().mockResolvedValue({ success: true }),

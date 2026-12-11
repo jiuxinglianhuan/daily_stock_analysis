@@ -22,6 +22,6 @@ export const SectionCard: React.FC<{
 );
 
 export const EmptyLine: React.FC<{ text: string }> = ({ text }) => (
-  <p className="py-4 text-center text-sm text-secondary-text">{text}</p>
+  <p className="py-2 text-center text-sm text-secondary-text">{text}</p>
 );
 

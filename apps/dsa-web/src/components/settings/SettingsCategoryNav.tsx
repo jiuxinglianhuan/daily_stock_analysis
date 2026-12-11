@@ -39,7 +39,7 @@ export const SettingsCategoryNav: React.FC<SettingsCategoryNavProps> = ({
     >
       <div className="hidden px-2 pb-3 pt-2 lg:block">
         <p className="settings-accent-text text-xs font-semibold uppercase tracking-[0.24em]">{t('settings.categoryNavTitle')}</p>
-        <p className="mt-1 text-[11px] leading-relaxed text-muted-text">{t('settings.categoryNavDescription')}</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted-text">{t('settings.categoryNavDescription')}</p>
       </div>
 
       <div className="flex gap-2 overflow-x-auto pb-1 lg:block lg:space-y-1.5 lg:overflow-visible lg:pb-0">
@@ -81,7 +81,7 @@ export const SettingsCategoryNav: React.FC<SettingsCategoryNavProps> = ({
                 variant={isActive ? 'info' : 'default'}
                 size="sm"
                 className={cn(
-                  'shrink-0 px-1.5 py-0 text-[11px]',
+                  'shrink-0 px-1.5 py-0 text-xs',
                   isActive
                     ? 'settings-accent-badge border-[hsl(var(--primary)/0.32)]'
                     : 'border-[var(--settings-border)] bg-[var(--settings-surface)] text-muted-text',

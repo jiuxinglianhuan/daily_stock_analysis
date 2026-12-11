@@ -115,7 +115,7 @@ export const DesktopUpdateIndicator: React.FC = () => {
               })}
             </p>
             {currentVersion || latestVersion ? (
-              <p className="text-[11px] text-muted-text">
+              <p className="text-xs text-muted-text">
                 {latestVersion && currentVersion && latestVersion !== currentVersion
                   ? t('layout.desktopUpdateVersionRange', { current: currentVersion, latest: latestVersion })
                   : t('layout.desktopUpdateCurrentVersion', { version: currentVersion || latestVersion || '' })}

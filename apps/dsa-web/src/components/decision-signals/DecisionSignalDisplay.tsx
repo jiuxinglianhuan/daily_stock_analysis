@@ -167,7 +167,7 @@ type SignalMetricProps = {
 
 const SignalMetric: React.FC<SignalMetricProps> = ({ label, value, tone = 'default' }) => (
   <div className="min-w-0 rounded-xl border border-border/60 bg-elevated/45 px-3 py-2">
-    <p className="truncate text-[11px] text-muted-text">{label}</p>
+    <p className="truncate text-xs text-muted-text">{label}</p>
     <p className={cn('mt-1 truncate text-sm font-semibold tabular-nums', metricToneClass[tone])}>{value}</p>
   </div>
 );
@@ -193,7 +193,7 @@ const SignalTextBlock: React.FC<SignalTextBlockProps> = ({ label, value, tone = 
   if (!normalized) return null;
   return (
     <div className={cn('rounded-xl border px-3 py-2.5', textToneClass[tone])}>
-      <p className="text-[11px] font-medium text-current/80">{label}</p>
+      <p className="text-xs font-medium text-current/80">{label}</p>
       <p className={cn('mt-1 text-sm leading-5 text-current', clamp ? 'line-clamp-2' : 'whitespace-pre-wrap')}>
         {normalized}
       </p>
@@ -254,7 +254,7 @@ export const DecisionSignalCard: React.FC<DecisionSignalCardProps> = ({ item, on
           <div className="grid gap-2 sm:grid-cols-3">
             {pricePlanItems.map((entry) => (
               <div key={entry.label} className="min-w-0">
-                <p className="truncate text-[11px] text-muted-text">{entry.label}</p>
+                <p className="truncate text-xs text-muted-text">{entry.label}</p>
                 <p className={cn('mt-1 truncate text-sm font-semibold tabular-nums', metricToneClass[entry.tone])}>
                   {entry.value}
                 </p>
@@ -481,6 +481,26 @@ export const DecisionSignalDetails: React.FC<DecisionSignalDetailsProps> = ({
   );
 };
 
+
+/** 持仓 AI 列：原始 JSON 不上屏，提取可读字段拼成中文短句；解析不出就隐藏。 */
+function plainSignalText(value: string | null | undefined): string | null {
+  const raw = value?.trim();
+  if (!raw) return null;
+  if (!raw.startsWith('{') && !raw.startsWith('[')) return raw;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    const pick = (obj: Record<string, unknown>): string[] => [
+      obj.summary, obj.reason, obj.rationale, obj.action, obj.advice, obj.risk, obj.condition, obj.conditions, obj.watch, obj.note, obj.message,
+    ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0).map((v) => v.trim());
+    const parts = Array.isArray(parsed)
+      ? parsed.flatMap((item) => (item && typeof item === 'object' ? pick(item as Record<string, unknown>) : typeof item === 'string' ? [item] : []))
+      : parsed && typeof parsed === 'object' ? pick(parsed as Record<string, unknown>) : [];
+    return parts.length ? [...new Set(parts)].join('；') : null;
+  } catch {
+    return null;
+  }
+}
+
 type PortfolioSignalSummaryProps = {
   item?: DecisionSignalItem;
   loading?: boolean;
@@ -495,14 +515,16 @@ export const PortfolioSignalSummary: React.FC<PortfolioSignalSummaryProps> = ({ 
     return <span className="text-xs text-muted-text">{t('decisionSignals.portfolioEmpty')}</span>;
   }
   const actionLabel = getActionLabel(item, t);
+  const riskText = plainSignalText(item.riskSummary);
+  const watchText = plainSignalText(item.watchConditions);
   return (
-    <div className="min-w-[11rem] max-w-[18rem] text-left">
-      <div className="flex flex-wrap items-center justify-end gap-1.5">
+    <div className="min-w-[12rem] max-w-[20rem] text-left">
+      <div className="flex flex-wrap items-center gap-1.5">
         <Badge variant={getActionVariant(item)}>{actionLabel}</Badge>
-        {item.horizon ? <span className="text-[11px] text-secondary-text">{getDecisionSignalHorizonLabel(item.horizon, t)}</span> : null}
+        {item.horizon ? <span className="text-xs text-secondary-text">{getDecisionSignalHorizonLabel(item.horizon, t)}</span> : null}
       </div>
-      {item.riskSummary ? <p className="mt-1 line-clamp-2 text-[11px] text-warning">{item.riskSummary}</p> : null}
-      {item.watchConditions ? <p className="mt-1 line-clamp-2 text-[11px] text-secondary-text">{item.watchConditions}</p> : null}
+      {riskText ? <p className="mt-1 line-clamp-2 text-xs leading-5 text-warning">{riskText}</p> : null}
+      {watchText ? <p className="mt-1 line-clamp-2 text-xs leading-5 text-secondary-text">{watchText}</p> : null}
     </div>
   );
 };

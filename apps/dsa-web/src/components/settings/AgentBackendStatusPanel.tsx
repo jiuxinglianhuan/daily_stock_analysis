@@ -154,7 +154,7 @@ export function AgentBackendStatusPanel({
               <summary className="cursor-pointer font-medium text-secondary-text">
                 {t('settings.agentBackendTechnicalDetails')}
               </summary>
-              <div className="mt-2 space-y-1 rounded-lg bg-background/50 px-3 py-2 font-mono text-[11px]">
+              <div className="mt-2 space-y-1 rounded-lg bg-background/50 px-3 py-2 font-mono text-xs">
                 {status.version ? <p>{t('settings.agentBackendVersion')}: {status.version}</p> : null}
                 {status.errorCode ? <p>{t('settings.agentBackendErrorCode')}: {status.errorCode}</p> : null}
               </div>

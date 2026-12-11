@@ -9,12 +9,13 @@ import {
   type Fork3HoldingPlan,
   type Fork3TotpSetup,
   type Fork3TotpStatus,
+  type Fork3TrustedDevice,
 } from '../../api/fork3';
 import {
   AppPage, Badge, Button, ConfirmDialog, InlineAlert, Input, Loading, PageHeader, Select,
 } from '../../components/common';
 import { EmptyLine, SectionCard } from './shared';
-import { errorMessage } from './format';
+import { errorMessage, fmtDateTimeZh } from './format';
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -306,6 +307,8 @@ const TotpSection: React.FC = () => {
             </div>
           ) : null}
 
+          {status.enabled ? <TrustedDevices /> : null}
+
           {status.enabled ? (
             <div className="rounded-xl border border-border/60 bg-card/50 p-4">
               <p className="text-sm font-medium text-foreground">关闭二次验证</p>
@@ -341,6 +344,71 @@ const TotpSection: React.FC = () => {
         onCancel={() => setConfirmDisable(false)}
       />
     </SectionCard>
+  );
+};
+
+
+const TrustedDevices: React.FC = () => {
+  const [devices, setDevices] = useState<Fork3TrustedDevice[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState<Fork3TrustedDevice | null>(null);
+  const load = useCallback(async () => {
+    try {
+      const { devices: list } = await fork3Api.listTrustedDevices();
+      setDevices(list);
+      setError(null);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    fork3Api.listTrustedDevices()
+      .then(({ devices: list }) => { if (!cancelled) { setDevices(list); setError(null); } })
+      .catch((err: unknown) => { if (!cancelled) setError(errorMessage(err)); });
+    return () => { cancelled = true; };
+  }, []);
+  const revoke = async () => {
+    if (!revoking) return;
+    const target = revoking;
+    setRevoking(null);
+    try {
+      await fork3Api.revokeTrustedDevice(target.id);
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+  return (
+    <div className="rounded-xl border border-border/60 bg-card/50 p-4">
+      <p className="text-sm font-medium text-foreground">记住的设备（30 天免验证码）</p>
+      <p className="mt-1 text-xs leading-5 text-secondary-text">登录时勾选「记住此设备」后会出现在这里。撤销后立即失效，下次登录要重新输验证码。</p>
+      {error ? <p className="mt-2 text-xs text-danger">{error}</p> : null}
+      {devices === null && !error ? <p className="mt-2 text-xs text-secondary-text">正在加载…</p> : null}
+      {devices && devices.length === 0 ? <p className="mt-2 text-xs text-secondary-text">还没有记住的设备。</p> : null}
+      {devices && devices.length > 0 ? (
+        <ul className="mt-3 divide-y divide-border/50">
+          {devices.map((d) => (
+            <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
+              <span className="font-medium text-foreground">{d.label || '未知设备'}</span>
+              {d.current ? <Badge variant="success">本设备</Badge> : null}
+              <span className="text-xs text-secondary-text">记住于 {fmtDateTimeZh(d.created_at)} · 到期 {fmtDateTimeZh(d.expires_at)}</span>
+              <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setRevoking(d)}>撤销</Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <ConfirmDialog
+        isOpen={revoking !== null}
+        title="撤销记住的设备"
+        message={`确定撤销「${revoking?.label ?? ''}」吗？撤销后这台设备下次登录要重新输验证码。`}
+        confirmText="撤销"
+        cancelText="取消"
+        isDanger
+        onConfirm={() => void revoke()}
+        onCancel={() => setRevoking(null)}
+      />
+    </div>
   );
 };
 

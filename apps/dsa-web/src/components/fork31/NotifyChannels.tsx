@@ -154,7 +154,7 @@ export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = fals
         </p>
       ) : null}
 
-      <div className={`mt-3 grid gap-2 ${compact ? '' : 'sm:grid-cols-3'}`}>
+      <div className={`mt-4 grid gap-4 ${compact ? '' : 'sm:grid-cols-3'}`}>
         {CHANNELS.map(({ id, label, hint }) => (
           <div key={id} className="rounded-xl border border-border/60 bg-card/50 p-3">
             <label className="flex cursor-pointer items-start gap-2">

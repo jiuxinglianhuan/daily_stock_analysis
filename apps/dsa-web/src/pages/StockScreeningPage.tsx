@@ -1619,7 +1619,7 @@ const StockScreeningPage: React.FC = () => {
   };
 
   return (
-    <AppPage className="min-w-0 max-w-6xl space-y-6 pb-12 pt-6">
+    <AppPage className="min-w-0 space-y-4 pb-8 pt-0">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-center gap-3">
           <span className="grid h-7 w-7 place-items-center rounded-full border-2 border-cyan text-cyan shadow-[0_0_24px_hsl(var(--primary)/0.18)]">
@@ -1711,7 +1711,7 @@ const StockScreeningPage: React.FC = () => {
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-orange-500/10 text-orange-500 shadow-[0_10px_30px_rgba(249,115,22,0.16)]">
               <Flame className="h-5 w-5" />
             </span>
-            <h2 className="text-lg font-bold tracking-normal text-foreground">{copy.hotspots}</h2>
+            <h2 className="text-base font-semibold tracking-normal text-foreground">{copy.hotspots}</h2>
           </div>
           <div className="flex flex-col items-start gap-2 lg:items-end">
             <div className="flex flex-wrap items-center gap-2">
@@ -1752,11 +1752,11 @@ const StockScreeningPage: React.FC = () => {
         ) : null}
 
         {!hotspotsExpanded ? null : hotspots.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border bg-surface/70 px-4 py-6 text-sm text-secondary-text">
+          <div className="rounded-xl border border-dashed border-border bg-surface/70 px-4 py-4 text-sm text-secondary-text">
             {copy.emptyHotspots}
           </div>
         ) : (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {hotspots.map((item, index) => {
               const selected = selectedHotspotTopic === item.topic;
               const strength = getHotspotStrength(language, item, index);
@@ -1787,7 +1787,7 @@ const StockScreeningPage: React.FC = () => {
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-foreground">{item.name || item.topic}</p>
-                      <span className={`mt-1 inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${strength.className}`}>
+                      <span className={`mt-1 inline-flex rounded-md px-1.5 py-0.5 text-xs font-semibold ${strength.className}`}>
                         {strength.label}
                       </span>
                     </div>
@@ -1796,7 +1796,7 @@ const StockScreeningPage: React.FC = () => {
                     {formatNumber(item.heatScore, 0)}
                   </span>
                 </div>
-                <div className="mt-4 grid max-w-[72%] gap-1 text-[11px] text-secondary-text">
+                <div className="mt-4 grid max-w-[72%] gap-1 text-xs text-secondary-text">
                   <span>{copy.change} <strong className="font-semibold text-foreground">{formatHotspotMetric(language, item.changePct)}%</strong></span>
                   <span>{copy.trend} <strong className="font-semibold text-foreground">{formatHotspotMetric(language, item.trendScore)}</strong> {copy.persistenceLabel} <strong className="font-semibold text-foreground">{formatHotspotMetric(language, item.persistenceScore)}</strong></span>
                   <span>{getHotspotSampleText(language, item)} {copy.leaderLabel} {getHotspotLeadersText(language, item)}</span>
@@ -1825,7 +1825,7 @@ const StockScreeningPage: React.FC = () => {
                       : copy.selectTopicHint}
                 </p>
                 {hotspotDetail?.canonicalTopic && hotspotDetail.canonicalTopic !== selectedHotspotTopic ? (
-                  <p className="mt-1 text-[11px] text-secondary-text">{copy.canonicalTopicLabel}{hotspotDetail.canonicalTopic}</p>
+                  <p className="mt-1 text-xs text-secondary-text">{copy.canonicalTopicLabel}{hotspotDetail.canonicalTopic}</p>
                 ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1895,12 +1895,12 @@ const StockScreeningPage: React.FC = () => {
                       <div key={`${item.title}-${index}`} className="relative pb-4 last:pb-0">
                         <span className="absolute -left-4 top-1 h-2.5 w-2.5 rounded-full border border-orange-400 bg-card" />
                         <div className="rounded-lg border border-border/70 bg-card/80 p-3">
-                          <p className="text-[11px] font-semibold text-orange-500">{getRouteTimeLabel(language, item)}</p>
+                          <p className="text-xs font-semibold text-orange-500">{getRouteTimeLabel(language, item)}</p>
                           <p className="mt-1 text-xs font-semibold text-foreground">{formatHotspotRouteTitle(language, item.title)}</p>
                           <p className="mt-1 text-xs leading-5 text-secondary-text">{formatHotspotRouteDescription(language, item.description)}</p>
                           {item.url ? (
                             <a
-                              className="mt-2 inline-flex text-[11px] font-semibold text-cyan hover:text-foreground"
+                              className="mt-2 inline-flex text-xs font-semibold text-cyan hover:text-foreground"
                               href={item.url}
                               target="_blank"
                               rel="noreferrer"
@@ -1921,17 +1921,17 @@ const StockScreeningPage: React.FC = () => {
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="truncate text-xs font-semibold text-foreground">{stock.name || stock.code || '-'}</p>
-                            <p className="mt-1 text-[11px] text-secondary-text">{stock.code || '-'}</p>
+                            <p className="mt-1 text-xs text-secondary-text">{stock.code || '-'}</p>
                           </div>
                           <div className="flex shrink-0 items-center gap-1">
-                            <span className="rounded-full bg-cyan/10 px-2 py-1 text-[11px] font-semibold text-cyan">
+                            <span className="rounded-full bg-cyan/10 px-2 py-1 text-xs font-semibold text-cyan">
                               {getHotspotRoleLabel(language, stock.role)}
                             </span>
                             {stock.code ? (
                               <button
                                 type="button"
                                 aria-label={screeningText(language, 'analyzeStock', { name: stock.name || stock.code || '' })}
-                                className="inline-flex h-7 items-center gap-1 rounded-full border border-cyan/30 bg-cyan/10 px-2 text-[11px] font-semibold text-cyan transition-colors hover:border-cyan hover:bg-cyan/15 hover:text-foreground"
+                                className="inline-flex h-7 items-center gap-1 rounded-full border border-cyan/30 bg-cyan/10 px-2 text-xs font-semibold text-cyan transition-colors hover:border-cyan hover:bg-cyan/15 hover:text-foreground"
                                 onClick={() => handleAnalyzeHotspotStock(stock)}
                               >
                                 <Play className="h-3 w-3" />
@@ -1940,7 +1940,7 @@ const StockScreeningPage: React.FC = () => {
                             ) : null}
                           </div>
                         </div>
-                        <p className="mt-2 text-[11px] text-secondary-text">
+                        <p className="mt-2 text-xs text-secondary-text">
                           {copy.change} {formatStockChangeText(language, stock.changePct)} {copy.heatLabel} {formatNumber(stock.hotStockScore, 0)}
                         </p>
                       </div>
@@ -2057,7 +2057,7 @@ const StockScreeningPage: React.FC = () => {
                 {loading ? <CircleAlert className="h-5 w-5" /> : <CheckCircle2 className="h-5 w-5" />}
               </span>
               <div>
-                <h2 className="text-sm font-semibold text-foreground">{loading ? copy.running : copy.completed}</h2>
+                <h2 className="text-base font-semibold text-foreground">{loading ? copy.running : copy.completed}</h2>
                 <p className="mt-1 text-xs text-secondary-text">
                   {loading
                     ? `${taskMessage || copy.executing} · ${taskProgress}%`
@@ -2119,7 +2119,7 @@ const StockScreeningPage: React.FC = () => {
           </div>
 
         {candidates.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border bg-surface/70 px-5 py-10 text-center">
+          <div className="rounded-xl border border-dashed border-border bg-surface/70 px-5 py-6 text-center">
             <p className="text-sm font-medium text-foreground">{copy.emptyCandidates}</p>
           </div>
         ) : (
@@ -2142,7 +2142,7 @@ const StockScreeningPage: React.FC = () => {
             onClear={() => setComparedCodes([])}
           />
           {filteredSortedCandidates.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-surface/70 px-5 py-10 text-center">
+            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-surface/70 px-5 py-6 text-center">
               <p className="text-sm font-medium text-foreground">{qcopy.noFilteredCandidates}</p>
               <button
                 type="button"
@@ -2199,7 +2199,7 @@ const StockScreeningPage: React.FC = () => {
                         <td className="px-4 py-3 font-bold text-cyan">
                           <div>{formatScore(item.score)}</div>
                           {explicitFactorScore != null ? (
-                            <div className="mt-0.5 text-[11px] font-normal text-secondary-text">
+                            <div className="mt-0.5 text-xs font-normal text-secondary-text">
                               {qcopy.compareFactorScore} {formatScore(explicitFactorScore)}
                             </div>
                           ) : null}

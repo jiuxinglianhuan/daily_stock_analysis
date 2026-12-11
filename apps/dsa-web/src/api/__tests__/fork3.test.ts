@@ -59,8 +59,8 @@ describe('authApi login totp', () => {
   it('omits totp_code when not provided and includes it when provided', async () => {
     client.post.mockResolvedValue({ data: {} });
     await authApi.login('pw');
-    expect(client.post).toHaveBeenCalledWith('/api/v1/auth/login', { password: 'pw' });
+    expect(client.post).toHaveBeenCalledWith('/api/v1/auth/login', { password: 'pw', rememberDevice: true });
     await authApi.login('pw', undefined, '123456');
-    expect(client.post).toHaveBeenCalledWith('/api/v1/auth/login', { password: 'pw', totp_code: '123456' });
+    expect(client.post).toHaveBeenCalledWith('/api/v1/auth/login', { password: 'pw', totp_code: '123456', rememberDevice: true });
   });
 });

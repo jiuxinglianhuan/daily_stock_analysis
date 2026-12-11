@@ -264,7 +264,7 @@ const CommandPaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) =>
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-border/70 px-1.5 py-0.5 text-[11px] text-muted-text hover:text-foreground"
+            className="rounded border border-border/70 px-1.5 py-0.5 text-xs text-muted-text hover:text-foreground"
           >
             Esc
           </button>
@@ -293,7 +293,7 @@ const CommandPaletteDialog: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                       {item.isTicker ? <Sparkles className="h-3.5 w-3.5 shrink-0 text-[hsl(var(--primary))]" aria-hidden="true" /> : null}
                       {item.market ? (
                         <span
-                          className={`inline-flex shrink-0 items-center justify-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                          className={`inline-flex shrink-0 items-center justify-center rounded-md border px-1.5 py-0.5 text-xs font-semibold leading-none ${
                             MARKET_BADGE_CONFIG[item.market]?.className ?? 'border-border/60 bg-elevated/75 text-muted-text'
                           }`}
                         >

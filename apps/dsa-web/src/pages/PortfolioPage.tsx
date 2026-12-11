@@ -18,7 +18,6 @@ import {
   formatMoney,
   formatPct,
   formatPositionMoney,
-  formatPositionPrice,
   formatSideLabel,
   formatSignedPct,
   getCsvCommitVariant,
@@ -124,7 +123,7 @@ type CsvCommitResultEntry = {
 
 const PORTFOLIO_INPUT_CLASS =
   'input-surface input-focus-glow h-11 w-full rounded-xl border bg-transparent px-4 text-sm transition-all focus:outline-none disabled:cursor-not-allowed disabled:opacity-60';
-const PORTFOLIO_SELECT_CLASS = `${PORTFOLIO_INPUT_CLASS} appearance-none pr-10`;
+const PORTFOLIO_SELECT_CLASS = `${PORTFOLIO_INPUT_CLASS} min-w-0 appearance-none truncate pr-10`;
 const PORTFOLIO_FILE_PICKER_CLASS =
   'input-surface input-focus-glow flex h-11 w-full cursor-pointer items-center justify-center rounded-xl border bg-transparent px-4 text-sm transition-all focus:outline-none disabled:cursor-not-allowed disabled:opacity-60';
 const PORTFOLIO_RISK_DASHBOARD_TEXT = {
@@ -475,7 +474,7 @@ const PortfolioRiskFlagCard: React.FC<{
         {flag.badge ?? (flag.tone === 'success' ? text.stable : flag.tone === 'neutral' ? text.unavailable : text.active)}
       </Badge>
     </div>
-    <div className="mt-2 text-lg font-semibold text-foreground">{flag.value}</div>
+    <div className="mt-2 num text-2xl font-semibold text-foreground">{flag.value}</div>
     <div className="mt-1 truncate text-xs text-secondary">{flag.detail}</div>
   </div>
 );
@@ -1591,17 +1590,17 @@ const PortfolioPage: React.FC = () => {
     : null;
 
   return (
-    <div className="portfolio-page min-h-screen space-y-4 p-4 md:p-6">
+    <div className="portfolio-page min-h-full space-y-4 p-0 pb-8">
       <section className="space-y-3">
         <div className="space-y-2">
-          <h1 className="text-xl md:text-2xl font-semibold text-foreground">{text.title}</h1>
-          <p className="text-xs md:text-sm text-secondary">
+          <h1 className="text-2xl font-semibold text-foreground">{text.title}</h1>
+          <p className="text-sm leading-6 text-secondary">
             {text.description}
           </p>
         </div>
         {hasAccounts ? (
           <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
-            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_220px_280px] gap-2 items-end">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(320px,1fr)_260px_minmax(360px,auto)] items-end">
               <div>
                 <p className="text-xs text-secondary mb-1">{text.accountView}</p>
                 <select
@@ -1628,10 +1627,10 @@ const PortfolioPage: React.FC = () => {
                   <option value="fifo">{text.fifo}</option>
                 </select>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-nowrap gap-2">
                 <button
                   type="button"
-                  className="btn-secondary text-sm flex-1"
+                  className="btn-secondary min-w-[7.5rem] flex-1 whitespace-nowrap text-sm"
                   onClick={() => {
                     setShowCreateAccount((prev) => !prev);
                     setAccountCreateError(null);
@@ -1644,7 +1643,7 @@ const PortfolioPage: React.FC = () => {
                   type="button"
                   onClick={() => void handleRefresh()}
                   disabled={isLoading}
-                  className="btn-secondary text-sm flex-1"
+                  className="btn-secondary min-w-[7.5rem] flex-1 whitespace-nowrap text-sm"
                 >
                   {isLoading ? text.refreshing : text.refreshData}
                 </button>
@@ -1652,7 +1651,7 @@ const PortfolioPage: React.FC = () => {
                   type="button"
                   onClick={openAccountDeleteDialog}
                   disabled={!canDeleteSelectedAccount}
-                  className="btn-secondary text-sm flex-1 border-red-400/40 text-red-100 hover:bg-red-500/15 disabled:border-white/10 disabled:text-secondary"
+                  className="btn-secondary min-w-[7.5rem] flex-1 whitespace-nowrap text-sm border-red-400/40 text-red-100 hover:bg-red-500/15 disabled:border-white/10 disabled:text-secondary"
                 >
                   {accountDeleteLoading ? text.deletingAccount : text.deleteAccount}
                 </button>
@@ -1694,7 +1693,7 @@ const PortfolioPage: React.FC = () => {
       {(showCreateAccount || !hasAccounts) ? (
         <Card padding="md">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-foreground">{text.createAccount}</h2>
+            <h2 className="text-base font-semibold text-foreground">{text.createAccount}</h2>
             {hasAccounts ? (
               <button
                 type="button"
@@ -1783,24 +1782,24 @@ const PortfolioPage: React.FC = () => {
         />
       ) : null}
 
-      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+      <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Card variant="gradient" padding="md">
           <p className="text-xs text-secondary">{text.totalEquity}</p>
-          <p className="mt-1 text-xl font-semibold text-foreground">{formatMoney(snapshot?.totalEquity, snapshot?.currency || 'CNY')}</p>
+          <p className="mt-1 num text-3xl font-semibold text-foreground">{formatMoney(snapshot?.totalEquity, snapshot?.currency || 'CNY')}</p>
         </Card>
         <Card variant="gradient" padding="md">
           <p className="text-xs text-secondary">{text.totalMarketValue}</p>
-          <p className="mt-1 text-xl font-semibold text-foreground">{formatMoney(snapshot?.totalMarketValue, snapshot?.currency || 'CNY')}</p>
+          <p className="mt-1 num text-3xl font-semibold text-foreground">{formatMoney(snapshot?.totalMarketValue, snapshot?.currency || 'CNY')}</p>
         </Card>
         <Card variant="gradient" padding="md">
           <p className="text-xs text-secondary">{text.totalCash}</p>
-          <p className="mt-1 text-xl font-semibold text-foreground">{formatMoney(snapshot?.totalCash, snapshot?.currency || 'CNY')}</p>
+          <p className="mt-1 num text-3xl font-semibold text-foreground">{formatMoney(snapshot?.totalCash, snapshot?.currency || 'CNY')}</p>
         </Card>
         <Card variant="gradient" padding="md">
           <p className="text-xs text-secondary">仓位 / 现金占比</p>
           {positionOverview ? (
             <>
-              <p className="mt-1 text-xl font-semibold text-foreground">{positionOverview.stockPct.toFixed(1)}% <span className="text-sm font-normal text-secondary">股票</span></p>
+              <p className="mt-1 num text-3xl font-semibold text-foreground">{positionOverview.stockPct.toFixed(1)}% <span className="text-sm font-normal text-secondary">股票</span></p>
               <p className="mt-1 text-xs text-secondary">
                 现金占比 {positionOverview.cashPct.toFixed(1)}%
                 {positionOverview.largestPct !== null ? ` · 最大一只（${positionOverview.largestLabel ?? ''}${positionOverview.largestCode ? ` ${positionOverview.largestCode}` : ''}）占总资产 ${positionOverview.largestPct.toFixed(1)}%` : ''}
@@ -1817,7 +1816,7 @@ const PortfolioPage: React.FC = () => {
           <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-cyan" />
-              <h2 className="text-sm font-semibold text-foreground">{riskDashboardText.title}</h2>
+              <h2 className="text-base font-semibold text-foreground">{riskDashboardText.title}</h2>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-secondary">
               <span>{riskDashboardText.positions}: {positionCount}</span>
@@ -1830,7 +1829,7 @@ const PortfolioPage: React.FC = () => {
 
                 {riskDashboardText.riskFlags}
               </div>
-              <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {portfolioRiskFlags.map((flag) => (
                   <PortfolioRiskFlagCard key={flag.key} flag={flag} text={riskDashboardText} />
                 ))}
@@ -1844,10 +1843,10 @@ const PortfolioPage: React.FC = () => {
         </Card>
       </section>
 
-      <section className="grid grid-cols-1 xl:grid-cols-3 gap-3">
+      <section className="grid items-start grid-cols-1 gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2" padding="md">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-foreground">{text.positionsTitle}</h2>
+            <h2 className="text-base font-semibold text-foreground">{text.positionsTitle}</h2>
             <span className="text-xs text-secondary">{formatUiText(text.countItems, { count: positionCount })}</span>
           </div>
           {portfolioSignalsWarning ? (
@@ -1862,17 +1861,17 @@ const PortfolioPage: React.FC = () => {
             <EmptyState
               title={isLoading ? text.refreshing : riskDashboardText.snapshotUnavailable}
               description={riskDashboardText.snapshotUnavailableDescription}
-              className="border-none bg-transparent px-4 py-8 shadow-none"
+              className="border-none bg-transparent px-4 py-4 shadow-none"
             />
           ) : positionRows.length === 0 ? (
             <EmptyState
               title={text.noPositionsTitle}
               description={text.noPositionsDescription}
-              className="border-none bg-transparent px-4 py-8 shadow-none"
+              className="border-none bg-transparent px-4 py-4 shadow-none"
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-[860px] w-full text-sm">
+              <table className="num min-w-[1080px] w-full text-sm">
                 <thead className="text-xs text-secondary border-b border-white/10">
                   <tr>
                     <th className="text-left py-2 pr-2">{text.account}</th>
@@ -1880,10 +1879,10 @@ const PortfolioPage: React.FC = () => {
                     <th className="text-right py-2 pr-2">{text.quantity}</th>
                     <th className="text-right py-2 pr-2">{text.avgCost}</th>
                     <th className="text-right py-2 pr-2">{text.lastPrice}</th>
-                    <th className="text-right py-2 pr-2">{text.marketValue}</th>
-                    <th className="text-right py-2 pr-3">{text.unrealizedPnl}</th>
+                    <th className="min-w-[10rem] whitespace-nowrap text-right py-2 pr-3">{text.marketValue}</th>
+                    <th className="min-w-[10rem] whitespace-nowrap text-right py-2 pr-3">{text.unrealizedPnl}</th>
                     <th className="text-right py-2 pr-3">{text.returnPct}</th>
-                    <th className="min-w-[9rem] text-right py-2 pr-3">{t('decisionSignals.portfolioColumn')}</th>
+                    <th className="min-w-[13rem] text-left py-2 pr-3">{t('decisionSignals.portfolioColumn')}</th>
                     <th className="w-20 text-right py-2">{text.action}</th>
                   </tr>
                 </thead>
@@ -1899,15 +1898,15 @@ const PortfolioPage: React.FC = () => {
                         <span className="font-medium">{row.name?.trim() || '名称未提供'}</span>
                         <span className="ml-1.5 font-mono text-xs text-secondary">{row.symbol}</span>
                       </td>
-                      <td className="py-2 pr-2 text-right">{Number(row.quantity).toLocaleString('zh-CN')}</td>
-                      <td className="py-2 pr-2 text-right">{row.avgCost.toFixed(3)}</td>
-                      <td className="py-2 pr-2 text-right">
-                        <div>{formatPositionPrice(row)}</div>
-                        <div className={`text-[11px] ${hasPositionPrice(row) ? 'text-secondary' : 'text-warning'}`}>
+                      <td className="whitespace-nowrap py-2 pr-3 text-right">{Number(row.quantity).toLocaleString('zh-CN')}</td>
+                      <td className="whitespace-nowrap py-2 pr-3 text-right">{row.avgCost.toFixed(3)}</td>
+                      <td className="py-2 pr-3 text-right">
+                        <div className="whitespace-nowrap">{hasPositionPrice(row) ? row.lastPrice.toFixed(3) : '--'}</div>
+                        <div className={`text-xs ${hasPositionPrice(row) ? 'text-secondary' : 'text-warning'}`}>
                           {getPositionPriceLabel(row)}
                         </div>
                       </td>
-                      <td className="py-2 pr-2 text-right">{formatPositionMoney(row.marketValueBase, row)}</td>
+                      <td className="whitespace-nowrap py-2 pr-3 text-right">{formatPositionMoney(row.marketValueBase, row)}</td>
                       <td
                         className={`py-2 pr-3 text-right ${
                           hasPositionPrice(row)
@@ -1926,7 +1925,7 @@ const PortfolioPage: React.FC = () => {
                       >
                         {formatSignedPct(row.unrealizedPnlPct)}
                       </td>
-                      <td className="py-2 pr-3 text-right align-top">
+                      <td className="py-2 pr-3 text-left align-top">
                         <PortfolioSignalSummary item={signal} loading={portfolioSignalsLoading} />
                       </td>
                       <td className="py-2 text-right">
@@ -1949,14 +1948,14 @@ const PortfolioPage: React.FC = () => {
         </Card>
 
         <Card padding="md">
-          <h2 className="text-sm font-semibold text-foreground mb-3">
+          <h2 className="text-base font-semibold text-foreground mb-3">
             {concentrationMode === 'sector' ? text.sectorConcentration : text.positionConcentrationFallback}
           </h2>
           {concentrationPieData.length > 0 ? (
-            <div className="h-64">
+            <div className="mx-auto h-48 max-w-[300px]">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={concentrationPieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90}>
+                  <Pie data={concentrationPieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={68}>
                     {concentrationPieData.map((entry, index) => (
                       <Cell key={`cell-${entry.name}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
                     ))}
@@ -1970,7 +1969,7 @@ const PortfolioPage: React.FC = () => {
             <EmptyState
               title={text.noConcentrationTitle}
               description={text.noConcentrationDescription}
-              className="border-none bg-transparent px-4 py-10 shadow-none"
+              className="border-none bg-transparent px-4 py-4 shadow-none"
             />
           )}
           <div className="mt-3 text-xs text-secondary space-y-1">
@@ -1989,9 +1988,9 @@ const PortfolioPage: React.FC = () => {
         />
       ) : null}
 
-      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+      <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <Card padding="md">
-          <h3 className="text-sm font-semibold text-foreground mb-2">{text.drawdownMonitor}</h3>
+          <h3 className="text-base font-semibold text-foreground mb-2">{text.drawdownMonitor}</h3>
           <div className="text-xs text-secondary space-y-1">
             <div>{text.maxDrawdown}: {riskAvailability.drawdown ? formatPct(risk?.drawdown?.maxDrawdownPct) : '--'}</div>
             <div>{text.currentDrawdown}: {riskAvailability.drawdown ? formatPct(risk?.drawdown?.currentDrawdownPct) : '--'}</div>
@@ -1999,7 +1998,7 @@ const PortfolioPage: React.FC = () => {
           </div>
         </Card>
         <Card padding="md">
-          <h3 className="text-sm font-semibold text-foreground mb-2">{text.stopLossWarning}</h3>
+          <h3 className="text-base font-semibold text-foreground mb-2">{text.stopLossWarning}</h3>
           <div className="text-xs text-secondary space-y-1">
             <div>{text.triggeredCount}: {riskAvailability.stopLoss ? (risk?.stopLoss?.triggeredCount ?? 0) : '--'}</div>
             <div>{text.nearCount}: {riskAvailability.stopLoss ? (risk?.stopLoss?.nearCount ?? 0) : '--'}</div>
@@ -2007,15 +2006,7 @@ const PortfolioPage: React.FC = () => {
           </div>
         </Card>
         <Card padding="md">
-          <h3 className="text-sm font-semibold text-foreground mb-2">{text.scope}</h3>
-          <div className="text-xs text-secondary space-y-1">
-            <div>{text.accountCount}: {snapshot?.accountCount ?? '--'}</div>
-            <div>{text.currency}: {snapshot?.currency || '--'}</div>
-            <div>{text.costMethodShort}: {(snapshot?.costMethod || costMethod).toUpperCase()}</div>
-          </div>
-        </Card>
-        <Card padding="md">
-          <h3 className="text-sm font-semibold text-foreground mb-2">{text.aiRiskSignals}</h3>
+          <h3 className="text-base font-semibold text-foreground mb-2">{text.aiRiskSignals}</h3>
           <div className="text-xs text-secondary space-y-1">
             {!riskAvailability.decisionSignalRisk ? (
               <div className="text-warning">{text.aiRiskUnavailable}</div>
@@ -2042,9 +2033,9 @@ const PortfolioPage: React.FC = () => {
         </Card>
       </section>
 
-      <section className="grid grid-cols-1 xl:grid-cols-3 gap-3">
+      <section className="grid items-start grid-cols-1 gap-4 xl:grid-cols-3">
         <Card padding="md">
-          <h3 className="text-sm font-semibold text-foreground mb-3">手工录入：交易</h3>
+          <h3 className="text-base font-semibold text-foreground mb-3">手工录入：交易</h3>
           <form className="space-y-2" onSubmit={handleTradeSubmit}>
             <input className={PORTFOLIO_INPUT_CLASS} placeholder="股票代码（例如 600519）" value={tradeForm.symbol}
               onChange={(e) => updateTradeForm((prev) => ({ ...prev, symbol: e.target.value }))} required />
@@ -2075,7 +2066,7 @@ const PortfolioPage: React.FC = () => {
         </Card>
 
         <Card padding="md">
-          <h3 className="text-sm font-semibold text-foreground mb-3">手工录入：资金流水</h3>
+          <h3 className="text-base font-semibold text-foreground mb-3">手工录入：资金流水</h3>
           <form className="space-y-2" onSubmit={handleCashSubmit}>
             <div className="grid grid-cols-2 gap-2">
               <input className={PORTFOLIO_INPUT_CLASS} type="date" value={cashForm.eventDate}
@@ -2095,7 +2086,7 @@ const PortfolioPage: React.FC = () => {
         </Card>
 
         <Card padding="md">
-          <h3 className="text-sm font-semibold text-foreground mb-3">手工录入：公司行为</h3>
+          <h3 className="text-base font-semibold text-foreground mb-3">手工录入：公司行为</h3>
           <form className="space-y-2" onSubmit={handleCorporateSubmit}>
             <input className={PORTFOLIO_INPUT_CLASS} placeholder="股票代码" value={corpForm.symbol}
               onChange={(e) => updateCorpForm((prev) => ({ ...prev, symbol: e.target.value }))} required />
@@ -2122,9 +2113,9 @@ const PortfolioPage: React.FC = () => {
         </Card>
       </section>
 
-      <section className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+      <section className="grid items-start grid-cols-1 gap-4 xl:grid-cols-2">
         <Card padding="md">
-          <h3 className="text-sm font-semibold text-foreground mb-3">券商 CSV 导入</h3>
+          <h3 className="text-base font-semibold text-foreground mb-3">券商 CSV 导入</h3>
           <div className="space-y-2">
             {brokerLoadWarning ? (
               <InlineAlert
@@ -2180,7 +2171,7 @@ const PortfolioPage: React.FC = () => {
         </Card>
 
         <Card padding="md">
-          <h3 className="text-sm font-semibold text-foreground mb-3">事件记录</h3>
+          <h3 className="text-base font-semibold text-foreground mb-3">事件记录</h3>
           <div className="space-y-2">
             <div className="grid grid-cols-2 gap-2">
               <select className={PORTFOLIO_SELECT_CLASS} value={eventType} onChange={(e) => setEventType(e.target.value as EventType)}>
@@ -2223,7 +2214,7 @@ const PortfolioPage: React.FC = () => {
                 <option value="split_adjustment">拆并股调整</option>
               </select>
             ) : null}
-            <div className="text-[11px] text-secondary">
+            <div className="text-xs text-secondary">
               {writeBlocked ? '删除修正仅在单账户视图可用。请先选择具体账户后再删除错误流水。' : '如有错误流水，可直接删除后重新录入。'}
             </div>
             <div className="max-h-64 overflow-auto rounded-lg border border-white/10 p-2">
@@ -2244,7 +2235,7 @@ const PortfolioPage: React.FC = () => {
                       {!writeBlocked ? (
                         <button
                           type="button"
-                          className="btn-secondary shrink-0 !px-3 !py-1 !text-[11px]"
+                          className="btn-secondary shrink-0 !px-3 !py-1 !text-xs"
                           onClick={() => openDeleteDialog({
                             eventType: 'trade',
                             id: item.id,
@@ -2264,7 +2255,7 @@ const PortfolioPage: React.FC = () => {
                       {!writeBlocked ? (
                         <button
                           type="button"
-                          className="btn-secondary shrink-0 !px-3 !py-1 !text-[11px]"
+                          className="btn-secondary shrink-0 !px-3 !py-1 !text-xs"
                           onClick={() => openDeleteDialog({
                             eventType: 'cash',
                             id: item.id,
@@ -2284,7 +2275,7 @@ const PortfolioPage: React.FC = () => {
                       {!writeBlocked ? (
                         <button
                           type="button"
-                          className="btn-secondary shrink-0 !px-3 !py-1 !text-[11px]"
+                          className="btn-secondary shrink-0 !px-3 !py-1 !text-xs"
                           onClick={() => openDeleteDialog({
                             eventType: 'corporate',
                             id: item.id,

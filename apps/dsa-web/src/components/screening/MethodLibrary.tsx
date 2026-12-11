@@ -169,12 +169,12 @@ export const MethodLibrary: React.FC = () => {
       {loading && methods === null ? (
         <p className="mt-4 text-sm text-secondary-text">正在加载方法库…</p>
       ) : failed ? (
-        <div className="mt-4 rounded-xl border border-dashed border-border bg-surface/70 px-4 py-6 text-sm leading-6 text-secondary-text">
+        <div className="mt-4 rounded-xl border border-dashed border-border bg-surface/70 px-4 py-4 text-sm leading-6 text-secondary-text">
           方法库暂时读不到（接口可能还没上线，或者服务没起来）。
           这不影响下面看热点题材和运行选股；等接口好了点上面「刷新方法库」就能看到。
         </div>
       ) : (methods ?? []).length === 0 ? (
-        <div className="mt-4 rounded-xl border border-dashed border-border bg-surface/70 px-4 py-6 text-sm leading-6 text-secondary-text">
+        <div className="mt-4 rounded-xl border border-dashed border-border bg-surface/70 px-4 py-4 text-sm leading-6 text-secondary-text">
           方法库里暂时还没有方法。等第一个选股方法开始回测，它会自动出现在这里，
           不用你手动添加。
         </div>
@@ -208,27 +208,27 @@ export const MethodLibrary: React.FC = () => {
           {visible.length === 0 ? (
             <p className="mt-4 text-sm text-secondary-text">这个状态下暂时没有方法，换个状态看看。</p>
           ) : (
-            <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="mt-4 grid items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
               {visible.map((method) => (
                 <article
                   key={`${method.name}-${method.status}`}
-                  className="rounded-xl border border-border/80 bg-surface/60 px-3 py-3"
+                  className="flex h-full flex-col rounded-xl border border-border/80 bg-surface/60 px-4 py-4"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="font-semibold text-foreground">{method.name}{method.code && method.code !== method.name ? <span className="ml-1.5 text-xs font-normal text-muted-text">{method.code}</span> : null}</h3>
-                    <Badge variant={statusVariant(method.status)}>{method.status}</Badge>
+                    <Badge variant={statusVariant(method.status)} size="md" className="shrink-0 whitespace-nowrap">{method.status}</Badge>
                   </div>
                   <p className="mt-1 text-xs text-muted-text">
                     {STATUS_HINTS[method.status] ?? '状态说明待补充。'}
                   </p>
                   {method.description ? (
-                    <p className="mt-2 text-sm leading-6 text-secondary-text">{method.description}</p>
+                    <p className="mt-2 text-pretty text-sm leading-6 text-secondary-text">{method.description}</p>
                   ) : (
                     <p className="mt-2 text-sm text-muted-text">这个方法还没写说明。</p>
                   )}
-                  <p className="mt-2 text-xs text-muted-text">{formatUpdatedAt(method.updated_at)}</p>
+                  <p className="mb-3 mt-2 text-xs text-muted-text">{formatUpdatedAt(method.updated_at)}</p>
                   {method.candidates && method.candidates.length > 0 ? (
-                    <div className="mt-3 border-t border-border/50 pt-2">
+                    <div className="mt-auto border-t border-border/50 pt-3 [margin-top:auto]">
                       <p className="text-xs font-medium text-foreground">
                         今日候选（{method.candidates.length} 只）
                       </p>
@@ -244,7 +244,7 @@ export const MethodLibrary: React.FC = () => {
                       </div>
                     </div>
                   ) : (
-                    <p className="mt-3 border-t border-border/50 pt-2 text-xs text-muted-text">
+                    <p className="mt-auto border-t border-border/50 pt-2 text-xs text-muted-text [margin-top:auto]">
                       今天这个方法没有选出候选股。
                     </p>
                   )}

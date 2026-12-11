@@ -7,6 +7,7 @@ export type AuthStatusResponse = {
   passwordChangeable?: boolean;
   setupState: 'enabled' | 'password_retained' | 'no_password';
   totpEnabled?: boolean;
+  trustedDevice?: boolean;
 };
 
 export const authApi = {
@@ -40,8 +41,8 @@ export const authApi = {
     return data;
   },
 
-  async login(password: string, passwordConfirm?: string, totpCode?: string): Promise<void> {
-    const body: { password: string; passwordConfirm?: string; totp_code?: string } = { password };
+  async login(password: string, passwordConfirm?: string, totpCode?: string, rememberDevice = true): Promise<void> {
+    const body: { password: string; passwordConfirm?: string; totp_code?: string; rememberDevice: boolean } = { password, rememberDevice };
     if (passwordConfirm !== undefined) {
       body.passwordConfirm = passwordConfirm;
     }

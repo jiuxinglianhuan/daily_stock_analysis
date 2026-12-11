@@ -38,3 +38,13 @@ export function errorMessage(err: unknown): string {
   }
   return '加载失败，请稍后重试。';
 }
+
+/** ISO 时间戳 → 中文月日时分；无法解析时原样返回，空值统一破折号。 */
+export function fmtDateTimeZh(value: string | null | undefined): string {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleString('zh-CN', {
+    month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+  });
+}

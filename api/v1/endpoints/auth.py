@@ -48,6 +48,8 @@ class LoginRequest(BaseModel):
     password_confirm: str | None = Field(default=None, alias="passwordConfirm", description="Confirm (first-time)")
     # fork3: Authenticator 二次验证码（或一次性备用码）
     totp_code: str | None = Field(default=None, alias="totpCode", description="TOTP code (fork3)")
+    # fork3: 记住此设备 30 天（默认勾选；TOTP 验证通过后发可信设备 Cookie）
+    remember_device: bool = Field(default=True, alias="rememberDevice", description="Trust this device for 30 days (fork3)")
 
 
 class ChangePasswordRequest(BaseModel):
@@ -183,10 +185,23 @@ def _get_auth_status_dict(request: Request | None = None) -> dict:
         totp_enabled = is_totp_enabled()
     except Exception:
         totp_enabled = False
+    trusted_device = False
+    if totp_enabled and request:
+        try:
+            from src.fork3.trusted_devices import COOKIE_NAME as TRUSTED_COOKIE, verify_trusted_device
+
+            trusted_device = verify_trusted_device(
+                request.cookies.get(TRUSTED_COOKIE),
+                request.headers.get("user-agent", ""),
+                request.headers.get("accept-language", ""),
+            ) is not None
+        except Exception:
+            trusted_device = False
     return {
         "authEnabled": auth_enabled,
         "loggedIn": logged_in,
         "totpEnabled": totp_enabled,
+        "trustedDevice": trusted_device,
         "passwordSet": _password_set_for_response(auth_enabled),
         "passwordChangeable": is_password_changeable() if auth_enabled else False,
         "setupState": setup_state,
@@ -426,22 +441,47 @@ async def auth_login(request: Request, body: LoginRequest):
                 content={"error": "invalid_password", "message": "密码错误"},
             )
 
-    # fork3: Authenticator 二次认证校验（启用后密码正确还需验证码/备用码）
+    # fork3: Authenticator 二次认证校验（启用后密码正确还需验证码/备用码；
+    # 可信设备 Cookie 有效时免验证码；勾选记住设备且验证码通过则签发 30 天）
+    trusted_cookie_to_set: str | None = None
+    clear_trusted_cookie = False
     try:
         from src.fork3.totp import is_totp_enabled, verify_login_code
+        from src.fork3.trusted_devices import (
+            COOKIE_NAME as TRUSTED_COOKIE,
+            issue_trusted_device,
+            revoke_cookie_device,
+            verify_trusted_device,
+        )
 
         if is_totp_enabled():
             totp_code = (body.totp_code or "").strip()
-            if not totp_code:
+            existing_trusted = request.cookies.get(TRUSTED_COOKIE)
+            trusted_id = verify_trusted_device(
+                existing_trusted,
+                request.headers.get("user-agent", ""),
+                request.headers.get("accept-language", ""),
+            )
+            if totp_code:
+                if not verify_login_code(totp_code):
+                    record_login_failure(ip)
+                    return JSONResponse(
+                        status_code=401,
+                        content={"error": "totp_invalid", "message": "验证码不正确"},
+                    )
+                if body.remember_device:
+                    trusted_cookie_to_set = issue_trusted_device(
+                        request.headers.get("user-agent", ""),
+                        request.headers.get("accept-language", ""),
+                    )
+                elif trusted_id:
+                    # 明确不勾选：撤销本设备信任，之后每次都要验证码
+                    revoke_cookie_device(existing_trusted)
+                    clear_trusted_cookie = True
+            elif not trusted_id:
                 return JSONResponse(
                     status_code=401,
                     content={"error": "totp_required", "message": "请输入 Authenticator 验证码"},
-                )
-            if not verify_login_code(totp_code):
-                record_login_failure(ip)
-                return JSONResponse(
-                    status_code=401,
-                    content={"error": "totp_invalid", "message": "验证码不正确"},
                 )
     except Exception as exc:
         logger.warning("[fork3] TOTP login check failed: %s", exc)
@@ -456,6 +496,23 @@ async def auth_login(request: Request, body: LoginRequest):
 
     resp = JSONResponse(content={"ok": True})
     _set_session_cookie(resp, session_val, request)
+    if trusted_cookie_to_set:
+        from src.fork3.trusted_devices import COOKIE_NAME as TRUSTED_COOKIE, TRUSTED_DEVICE_MAX_AGE
+
+        params = _cookie_params(request)
+        resp.set_cookie(
+            key=TRUSTED_COOKIE,
+            value=trusted_cookie_to_set,
+            httponly=True,
+            samesite="lax",
+            secure=params["secure"],
+            path="/",
+            max_age=TRUSTED_DEVICE_MAX_AGE,
+        )
+    elif clear_trusted_cookie:
+        from src.fork3.trusted_devices import COOKIE_NAME as TRUSTED_COOKIE
+
+        resp.delete_cookie(key=TRUSTED_COOKIE, path="/")
     return resp
 
 
@@ -488,6 +545,13 @@ async def auth_change_password(body: ChangePasswordRequest):
         )
 
     err = change_password(current, new_pwd)
+    if not err:
+        try:
+            from src.fork3.trusted_devices import revoke_all_trusted_devices
+
+            revoke_all_trusted_devices()
+        except Exception as exc:
+            logger.warning("[fork3] revoke trusted devices on password change failed: %s", exc)
     if err:
         return JSONResponse(
             status_code=400,

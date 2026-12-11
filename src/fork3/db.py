@@ -157,6 +157,19 @@ _DDL = [
         updated_at TEXT NOT NULL DEFAULT ''
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS fork3_trusted_devices (
+        id TEXT PRIMARY KEY,
+        secret_hash TEXT NOT NULL,
+        fingerprint_hash TEXT NOT NULL,
+        label TEXT NOT NULL DEFAULT '',
+        user_agent TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        last_used_at TEXT,
+        revoked_at TEXT
+    )
+    """,
 ]
 
 

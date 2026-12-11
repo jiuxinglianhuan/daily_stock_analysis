@@ -12,7 +12,7 @@ import { SettingsAlert } from '../components/settings';
 import { resolveLoginRedirect } from '../utils/loginRedirect';
 
 const LoginPage: React.FC = () => {
-  const { login, passwordSet, setupState, totpEnabled } = useAuth();
+  const { login, passwordSet, setupState, totpEnabled, trustedDevice } = useAuth();
   const { t } = useUiLanguage();
   const navigate = useNavigate();
 
@@ -27,6 +27,7 @@ const LoginPage: React.FC = () => {
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [totpCode, setTotpCode] = useState('');
   const [totpRequired, setTotpRequired] = useState(false);
+  const [rememberDevice, setRememberDevice] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | ParsedApiError | null>(null);
   const mountedRef = useRef(true);
@@ -68,7 +69,7 @@ const LoginPage: React.FC = () => {
       setError(t('login.passwordMismatch'));
       return;
     }
-    const showTotpInput = !isFirstTime && (totpRequired || totpEnabled);
+    const showTotpInput = !isFirstTime && (totpRequired || (totpEnabled && !trustedDevice));
     if (showTotpInput && !totpCode.trim()) {
       setTotpRequired(true);
       setError('请输入 Authenticator 6 位验证码');
@@ -78,8 +79,8 @@ const LoginPage: React.FC = () => {
     setIsSubmitting(true);
     try {
       const result = showTotpInput
-        ? await login(password, undefined, totpCode.trim())
-        : await login(password, isFirstTime ? passwordConfirm : undefined);
+        ? await login(password, undefined, totpCode.trim(), rememberDevice)
+        : await login(password, isFirstTime ? passwordConfirm : undefined, undefined, rememberDevice);
       if (!mountedRef.current) return;
       if (result.success) {
         navigate(redirect, { replace: true });
@@ -236,7 +237,7 @@ const LoginPage: React.FC = () => {
                   />
                 )}
 
-                {!isFirstTime && (totpRequired || totpEnabled) && (
+                {!isFirstTime && (totpRequired || (totpEnabled && !trustedDevice)) && (
                   <Input
                     id="totpCode"
                     type="text"
@@ -251,6 +252,23 @@ const LoginPage: React.FC = () => {
                     inputMode="numeric"
                   />
                 )}
+
+                {!isFirstTime && totpEnabled && trustedDevice && !totpRequired ? (
+                  <p className="text-sm text-[var(--login-text-secondary)]">此设备已记住，30 天内登录只需密码，不用输验证码。</p>
+                ) : null}
+
+                {!isFirstTime && (totpRequired || (totpEnabled && !trustedDevice)) ? (
+                  <label className="flex cursor-pointer items-start gap-2.5 text-sm text-[var(--login-text-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={rememberDevice}
+                      onChange={(e) => setRememberDevice(e.target.checked)}
+                      disabled={isSubmitting}
+                      className="mt-0.5 h-4 w-4 shrink-0"
+                    />
+                    <span>记住此设备 30 天<span className="block text-xs opacity-80">勾选后，这台设备 30 天内登录只需密码，免输验证码；可在设置里随时撤销。</span></span>
+                  </label>
+                ) : null}
               </div>
 
               {error && (

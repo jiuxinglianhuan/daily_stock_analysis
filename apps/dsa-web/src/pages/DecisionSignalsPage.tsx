@@ -386,7 +386,7 @@ function formatStatPercent(value: number | null | undefined): string {
   return formatted === '-' ? formatted : `${formatted}%`;
 }
 
-const DecisionSignalsPage: React.FC = () => {
+const DecisionSignalsPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { t } = useUiLanguage();
   const actionLabels = useMemo(() => buildDecisionActionLabelMap(t), [t]);
   const { index: stockIndex } = useStockIndex();
@@ -1180,10 +1180,10 @@ const DecisionSignalsPage: React.FC = () => {
     : null;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  return (
-    <AppPage>
-      <div className="space-y-5">
-        <PageHeader
+  const content = (
+    <>
+      <div className="space-y-4">
+        {embedded ? null : <PageHeader
           eyebrow={t('decisionSignals.activeOnly')}
           title={t('decisionSignals.title')}
           description={t('decisionSignals.description')}
@@ -1201,7 +1201,7 @@ const DecisionSignalsPage: React.FC = () => {
               {t('decisionSignals.refresh')}
             </button>
           )}
-        />
+        />}
 
         <Card title={t('decisionSignals.stockContextTitle')} subtitle={t('decisionSignals.stockContextDescription')} padding="md">
           <form
@@ -1371,26 +1371,26 @@ const DecisionSignalsPage: React.FC = () => {
             <p className="text-sm text-secondary-text">{t('common.loading')}...</p>
           ) : outcomeStats && outcomeStats.total > 0 ? (
             <div>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
                 <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
                   <p className="text-xs text-secondary-text">{t('decisionSignals.statsTotal')}</p>
-                  <p className="mt-1 text-2xl font-semibold text-foreground">{outcomeStats.total}</p>
+                  <p className="mt-1 num text-3xl font-semibold text-foreground">{outcomeStats.total}</p>
                 </div>
                 <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
                   <p className="text-xs text-secondary-text">{t('decisionSignals.statsHitRate')}</p>
-                  <p className="mt-1 text-2xl font-semibold text-success">{formatStatPercent(outcomeStats.hitRatePct)}</p>
+                  <p className="mt-1 num text-3xl font-semibold text-success">{formatStatPercent(outcomeStats.hitRatePct)}</p>
                 </div>
                 <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
                   <p className="text-xs text-secondary-text">{t('decisionSignals.outcome.hit')}</p>
-                  <p className="mt-1 text-2xl font-semibold text-success">{outcomeStats.hit}</p>
+                  <p className="mt-1 num text-3xl font-semibold text-success">{outcomeStats.hit}</p>
                 </div>
                 <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
                   <p className="text-xs text-secondary-text">{t('decisionSignals.outcome.miss')}</p>
-                  <p className="mt-1 text-2xl font-semibold text-danger">{outcomeStats.miss}</p>
+                  <p className="mt-1 num text-3xl font-semibold text-danger">{outcomeStats.miss}</p>
                 </div>
                 <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
                   <p className="text-xs text-secondary-text">{t('decisionSignals.outcome.unable')}</p>
-                  <p className="mt-1 text-2xl font-semibold text-warning">{outcomeStats.unable}</p>
+                  <p className="mt-1 num text-3xl font-semibold text-warning">{outcomeStats.unable}</p>
                 </div>
               </div>
               {outcomeStats.profileCalibration ? (
@@ -1399,7 +1399,7 @@ const DecisionSignalsPage: React.FC = () => {
             </div>
           ) : (
             <EmptyState
-              className="border-none bg-transparent py-6 shadow-none"
+              className="border-none bg-transparent px-4 py-4 shadow-none"
               title={t('decisionSignals.noReviewedStatsTitle')}
               description={t('decisionSignals.noReviewedStatsDescription')}
               icon={<BarChart3 className="h-6 w-6" />}
@@ -1410,7 +1410,7 @@ const DecisionSignalsPage: React.FC = () => {
         <Card title={t('decisionSignals.latestTitle')} subtitle={t('decisionSignals.latestDescription')} padding="md">
           {!activeStockContext ? (
             <EmptyState
-              className="border-none bg-transparent py-6 shadow-none"
+              className="border-none bg-transparent px-4 py-4 shadow-none"
               title={t('decisionSignals.stockContextGuideTitle')}
               description={t('decisionSignals.stockContextGuideDescription')}
               icon={<Activity className="h-6 w-6" />}
@@ -1505,7 +1505,7 @@ const DecisionSignalsPage: React.FC = () => {
           <div className="mt-4">
             {!timelineSearched ? (
               <EmptyState
-                className="border-none bg-transparent py-6 shadow-none"
+                className="border-none bg-transparent px-4 py-4 shadow-none"
                 title={activeStockContext ? t('decisionSignals.timelineGuideTitle') : t('decisionSignals.stockContextGuideTitle')}
                 description={activeStockContext ? t('decisionSignals.timelineGuideDescription') : t('decisionSignals.stockContextGuideDescription')}
                 icon={<Activity className="h-6 w-6" />}
@@ -1627,8 +1627,9 @@ const DecisionSignalsPage: React.FC = () => {
         onConfirm={() => void handleStatusUpdate()}
         onCancel={() => setPendingStatus(null)}
       />
-    </AppPage>
+    </>
   );
+  return embedded ? content : <AppPage>{content}</AppPage>;
 };
 
 export default DecisionSignalsPage;
