@@ -130,7 +130,7 @@ def setup_logging(
         LOG_FORMAT, LOG_DATE_FORMAT, relative_to=project_root
     )
     # Handler 1: 控制台输出
-    console_handler = logging.StreamHandler(sys.stdout)
+    console_handler = logging.StreamHandler(sys.stderr)  # fork2: CM console reads stderr
     console_handler.setLevel(level)
     console_handler.setFormatter(rel_formatter)
     root_logger.addHandler(console_handler)

@@ -1075,6 +1075,9 @@ def _build_chip_structure_from_data(chip_data: Any, language: str = "zh") -> Dic
         ac = d.get("avg_cost")
         c90 = _safe_float(d.get("concentration_90"))
     chip_health = _derive_chip_health(pr, c90, language=language)
+    _src = getattr(chip_data, "source", None) or (chip_data.get("source") if isinstance(chip_data, dict) else None)
+    if _src and "估算" in str(_src):
+        chip_health = f"{chip_health}（筹码为估算）"
     return {
         "profit_ratio": f"{pr:.1%}",
         "avg_cost": ac if (ac is not None and _safe_float(ac) != 0.0) else "N/A",

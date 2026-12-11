@@ -474,6 +474,35 @@ def _financial_abstract_row(df: pd.DataFrame) -> Optional[pd.Series]:
     return pd.Series(values)
 
 
+
+def _datacenter_financial_row(stock_code: str) -> Optional[Dict[str, Any]]:
+    """fork2: eastmoney datacenter fallback (RPT_LICO_FN_CPD).
+
+    datacenter-web.eastmoney.com is not on the blocked list that hits push2.
+    Returns latest report row or None; never raises.
+    """
+    try:
+        import requests as _requests
+        resp = _requests.get(
+            "https://datacenter-web.eastmoney.com/api/data/v1/get",
+            params={
+                "reportName": "RPT_LICO_FN_CPD", "columns": "ALL",
+                "filter": f'(SECURITY_CODE="{stock_code}")',
+                "pageNumber": 1, "pageSize": 1,
+                "sortColumns": "REPORTDATE", "sortTypes": -1,
+                "source": "WEB", "client": "WEB",
+            },
+            headers={"User-Agent": "Mozilla/5.0", "Referer": "https://data.eastmoney.com/"},
+            timeout=15,
+        )
+        data = resp.json()
+        rows = ((data or {}).get("result") or {}).get("data") or []
+        return rows[0] if rows else None
+    except Exception as exc:
+        logger.warning("[fundamental] datacenter fallback failed for %s: %s", stock_code, exc)
+        return None
+
+
 class AkshareFundamentalAdapter:
     """AkShare adapter for fundamentals, capital flow and dragon-tiger signals."""
 
@@ -586,6 +615,36 @@ class AkshareFundamentalAdapter:
                     result["growth"] = growth_payload
                 if result["growth"] or result["earnings"].get("financial_report"):
                     result["source_chain"].append(f"growth:{fin_source}")
+
+        # fork2: datacenter fallback fills missing financial fields
+        _growth_missing = not result["growth"] or any(
+            result["growth"].get(k) is None
+            for k in ("revenue_yoy", "net_profit_yoy", "roe", "gross_margin")
+        )
+        _report_missing = not result["earnings"].get("financial_report")
+        if _growth_missing or _report_missing:
+            dc_row = _datacenter_financial_row(stock_code)
+            if dc_row:
+                growth_payload = dict(result["growth"] or {})
+                for key, field in (
+                    ("revenue_yoy", "YSTZ"), ("net_profit_yoy", "SJLTZ"),
+                    ("roe", "WEIGHTAVG_ROE"), ("gross_margin", "XSMLL"),
+                ):
+                    if growth_payload.get(key) is None:
+                        growth_payload[key] = _safe_float(dc_row.get(field))
+                if any(v is not None for v in growth_payload.values()):
+                    result["growth"] = growth_payload
+                if _report_missing:
+                    report_payload = {
+                        "report_date": _normalize_report_date(dc_row.get("REPORTDATE")),
+                        "revenue": _safe_float(dc_row.get("TOTAL_OPERATE_INCOME")),
+                        "net_profit_parent": _safe_float(dc_row.get("PARENT_NETPROFIT")),
+                        "operating_cash_flow": None,  # per-share only (MGJYXJJE); leave blank
+                        "roe": _safe_float(dc_row.get("WEIGHTAVG_ROE")),
+                    }
+                    if any(v is not None for k, v in report_payload.items() if k != "report_date"):
+                        result["earnings"]["financial_report"] = report_payload
+                result["source_chain"].append("growth:datacenter_eastmoney")
 
         # Earnings forecast
         forecast_df, forecast_source, forecast_errors = self._call_df_candidates([

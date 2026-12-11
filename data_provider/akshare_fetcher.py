@@ -1933,7 +1933,7 @@ class AkshareFetcher(BaseFetcher):
             
             if df.empty:
                 logger.warning(f"[API Response] ak.stock_cyq_em returned empty data, elapsed {api_elapsed:.2f}s")
-                return None
+                return self._estimate_chip_distribution(stock_code)
             
             logger.info(f"[API Response] ak.stock_cyq_em succeeded: {len(df)} days, elapsed {api_elapsed:.2f}s")
             logger.debug(f"[API Response] Chip distribution columns: {list(df.columns)}")
@@ -1964,8 +1964,95 @@ class AkshareFetcher(BaseFetcher):
             
         except Exception as e:
             logger.error(f"[API Error] Failed to fetch chip distribution for {stock_code}: {e}")
+            return self._estimate_chip_distribution(stock_code)
+
+    def _estimate_chip_distribution(self, stock_code: str) -> Optional[ChipDistribution]:
+        """fork2: local CYQ-style estimate when eastmoney chip data is unreachable.
+
+        Sina daily K (OHLCV, ~250d) + turnover (volume / circulating shares
+        from Tencent quote) with turnover-decay triangular distribution.
+        Result is an estimate and is labelled as such via source.
+        """
+        try:
+            symbol = _to_sina_tx_symbol(stock_code)
+            headers = {"User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn/"}
+            resp = requests.get(
+                "https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData",
+                params={"symbol": symbol, "scale": 240, "ma": "no", "datalen": 250},
+                headers=headers, timeout=15,
+            )
+            bars = resp.json()
+            if not bars or len(bars) < 30:
+                return None
+            q = requests.get(f"https://qt.gtimg.cn/q={symbol}", timeout=10)
+            fields = q.content.decode("gbk", errors="ignore").split("~")
+            price = float(fields[3]); circ_cap_yi = float(fields[44])
+            if price <= 0 or circ_cap_yi <= 0:
+                return None
+            circ_shares = circ_cap_yi * 1e8 / price
+            lows = [float(b["low"]) for b in bars]; highs = [float(b["high"]) for b in bars]
+            lo, hi = min(lows), max(highs)
+            if hi <= lo:
+                return None
+            n_bins = 200
+            step = (hi - lo) / n_bins
+            centers = [lo + (i + 0.5) * step for i in range(n_bins)]
+            dist = [0.0] * n_bins
+            for b in bars:
+                o, h, l, c = (float(b[k]) for k in ("open", "high", "low", "close"))
+                vol = float(b["volume"])
+                turnover = min(vol / circ_shares, 0.9) if circ_shares else 0.0
+                if turnover <= 0:
+                    continue
+                dist = [d * (1 - turnover) for d in dist]
+                typical = (o + h + l + c) / 4
+                weights = []
+                for center in centers:
+                    if center < l or center > h:
+                        weights.append(0.0)
+                    elif center <= typical:
+                        weights.append((center - l) / max(typical - l, 1e-9))
+                    else:
+                        weights.append((h - center) / max(h - typical, 1e-9))
+                total_w = sum(weights)
+                if total_w <= 0:
+                    continue
+                dist = [d + turnover * w / total_w for d, w in zip(dist, weights)]
+            total = sum(dist)
+            if total <= 0:
+                return None
+            dist = [d / total for d in dist]
+            close = float(bars[-1]["close"])
+            profit_ratio = sum(d for d, center in zip(dist, centers) if center < close)
+            avg_cost = sum(d * center for d, center in zip(dist, centers))
+            def _range(pct):
+                tail = (1 - pct) / 2
+                cum, low_p, high_p = 0.0, centers[0], centers[-1]
+                for d, center in zip(dist, centers):
+                    cum += d
+                    if cum >= tail:
+                        low_p = center; break
+                cum = 0.0
+                for d, center in zip(reversed(dist), reversed(centers)):
+                    cum += d
+                    if cum >= tail:
+                        high_p = center; break
+                conc = (high_p - low_p) / (high_p + low_p) if (high_p + low_p) else 0.0
+                return low_p, high_p, conc
+            lo90, hi90, c90 = _range(0.9)
+            lo70, hi70, c70 = _range(0.7)
+            chip = ChipDistribution(
+                code=stock_code, date=str(bars[-1]["day"]), source="估算",
+                profit_ratio=profit_ratio, avg_cost=round(avg_cost, 2),
+                cost_90_low=round(lo90, 2), cost_90_high=round(hi90, 2), concentration_90=c90,
+                cost_70_low=round(lo70, 2), cost_70_high=round(hi70, 2), concentration_70=c70,
+            )
+            logger.info(f"[Chip Estimate] {stock_code} profit_ratio={profit_ratio:.1%} avg_cost={avg_cost:.2f} (估算)")
+            return chip
+        except Exception as e:
+            logger.warning(f"[Chip Estimate] failed for {stock_code}: {e}")
             return None
-    
+
     def get_enhanced_data(self, stock_code: str, days: int = 60) -> Dict[str, Any]:
         """
         获取增强数据（历史K线 + 实时行情 + 筹码分布）
@@ -2297,7 +2384,15 @@ class AkshareFetcher(BaseFetcher):
             self._enforce_rate_limit()
 
             logger.info("[API Call] ak.stock_board_industry_name_em() fetching sector rankings...")
-            df = ak.stock_board_industry_name_em()
+            # fork2: bound the wait; a silent endpoint must not hang market review
+            if multiprocessing.current_process().daemon:
+                df = ak.stock_board_industry_name_em()
+            else:
+                df = _akshare_call_with_timeout(
+                    ak.stock_board_industry_name_em, timeout=30,
+                    call_name="ak.stock_board_industry_name_em",
+                    enable_eastmoney_patch=self._enable_eastmoney_patch,
+                )
             if df is not None and not df.empty:
                 change_col = '涨跌幅'
                 name = '板块名称'
@@ -2312,7 +2407,13 @@ class AkshareFetcher(BaseFetcher):
             self._enforce_rate_limit()
 
             logger.info("[API Call] ak.stock_sector_spot() fetching sector rankings (Sina)...")
-            df = ak.stock_sector_spot(indicator='行业')
+            if multiprocessing.current_process().daemon:
+                df = ak.stock_sector_spot(indicator='行业')
+            else:
+                df = _akshare_call_with_timeout(
+                    ak.stock_sector_spot, timeout=30,
+                    call_name="ak.stock_sector_spot", indicator='行业',
+                )
             if df is None or df.empty:
                 return None
             change_col = '涨跌幅'
