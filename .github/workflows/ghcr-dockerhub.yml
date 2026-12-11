@@ -7,12 +7,18 @@ on:
         description: 'Image tag version (e.g., v1.0.0, latest)'
         required: true
         default: 'v1.0.0'
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
 
 permissions:
   contents: read
 
 concurrency:
-  group: docker-manual-publish-${{ github.ref }}-${{ inputs.image_tag }}
+  group: docker-manual-publish-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
@@ -37,9 +43,18 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Resolve image tag
+        id: tag
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "value=${{ inputs.image_tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Validate release inputs
         run: |
-          if [[ "${{ inputs.image_tag }}" =~ [[:space:]] ]]; then
+          if [[ "${{ steps.tag.outputs.value }}" =~ [[:space:]] ]]; then
             echo "image_tag must not contain spaces"
             exit 1
           fi
@@ -73,7 +88,7 @@ jobs:
         with:
           images: ${{ env.GHCR_REGISTRY }}/${{ env.GHCR_IMAGE_NAME }}
           tags: |
-            type=raw,value=${{ inputs.image_tag }}
+            type=raw,value=${{ steps.tag.outputs.value }}
             type=raw,value=latest
           flavor: |
             latest=false
@@ -85,7 +100,7 @@ jobs:
         with:
           images: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.DOCKERHUB_IMAGE_NAME }}
           tags: |
-            type=raw,value=${{ inputs.image_tag }}
+            type=raw,value=${{ steps.tag.outputs.value }}
             type=raw,value=latest
           flavor: |
             latest=false
@@ -140,5 +155,5 @@ jobs:
           else
             echo "- Docker Hub: skipped (missing \`DOCKERHUB_TOKEN\` / \`DOCKERHUB_USERNAME\` secret)" >> "$GITHUB_STEP_SUMMARY"
           fi
-          echo "- Tags: ${{ inputs.image_tag }}, latest" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Tags: ${{ steps.tag.outputs.value }}, latest" >> "$GITHUB_STEP_SUMMARY"
           echo "- Platforms: linux/amd64, linux/arm64" >> "$GITHUB_STEP_SUMMARY"
