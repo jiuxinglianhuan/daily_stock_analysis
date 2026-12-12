@@ -165,6 +165,7 @@ const COMPLETENESS_OWNER: Record<string, string> = {
 interface CompletenessRow {
   item: string;
   label: string;
+  fixHint: string;
   okCount: number;
   feedCount: number;
   estimateCount: number;
@@ -178,9 +179,11 @@ function summarizeCompleteness(completeness: Fork3Completeness | null): Complete
   for (const entry of completeness.items ?? []) {
     const row = byItem.get(entry.item) ?? {
       item: entry.item,
-      label: COMPLETENESS_LABELS[entry.item] ?? `其他（${entry.item}）`,
+      label: entry.label ?? COMPLETENESS_LABELS[entry.item] ?? `其他（${entry.item}）`,
+      fixHint: entry.fix_hint ?? COMPLETENESS_OWNER[entry.item] ?? '由 Muse 检查后补齐。',
       okCount: 0, feedCount: 0, estimateCount: 0, missingCount: 0, sources: [],
     };
+    if (entry.fix_hint && !row.fixHint) row.fixHint = entry.fix_hint;
     if (entry.status === 'measured') row.okCount += 1;
     else if (entry.status === 'feed') row.feedCount += 1;
     else if (entry.status === 'estimate') row.estimateCount += 1;
@@ -329,7 +332,7 @@ const DataCenterPage: React.FC = () => {
                       </span>
                       {needsFill ? (
                         <span className="w-full text-xs leading-5 text-warning">
-                          谁补/何时补：{COMPLETENESS_OWNER[row.item] ?? '由 Muse 检查后补齐。'}
+                          怎么修：{row.fixHint}
                         </span>
                       ) : null}
                     </li>

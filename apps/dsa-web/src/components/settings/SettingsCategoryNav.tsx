@@ -12,6 +12,7 @@ interface SettingsCategoryNavProps {
   itemsByCategory: Record<string, SystemConfigItem[]>;
   activeCategory: string;
   onSelect: (category: string) => void;
+  extraItems?: Array<{ key: string; title: string; description?: string }>;
 }
 
 const categoryIconMap: Partial<Record<SystemConfigCategory, LucideIcon>> = {
@@ -29,6 +30,7 @@ export const SettingsCategoryNav: React.FC<SettingsCategoryNavProps> = ({
   itemsByCategory,
   activeCategory,
   onSelect,
+  extraItems = [],
 }) => {
   const { language, t } = useUiLanguage();
 
@@ -89,6 +91,38 @@ export const SettingsCategoryNav: React.FC<SettingsCategoryNavProps> = ({
               >
                 {count}
               </Badge>
+            </button>
+          );
+        })}
+        {extraItems.map((item) => {
+          const isActive = item.key === activeCategory;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              className={cn(
+                'flex min-h-11 min-w-[8.5rem] shrink-0 snap-start items-center gap-2 rounded-md border px-3 py-2.5 text-left transition-[background-color,border-color,box-shadow] duration-200 lg:min-w-0 lg:w-full lg:items-start lg:gap-3 lg:px-3 lg:py-3',
+                isActive
+                  ? 'settings-nav-item-active'
+                  : 'border-transparent bg-transparent hover:border-[var(--settings-border)] hover:bg-[var(--settings-surface-hover)]',
+              )}
+              onClick={() => onSelect(item.key)}
+              aria-current={isActive ? 'page' : undefined}
+            >
+              <Settings2
+                className={cn('h-4 w-4 shrink-0 lg:mt-0.5', isActive ? 'text-[hsl(var(--primary))]' : 'text-muted-text')}
+                aria-hidden="true"
+              />
+              <span className="min-w-0 flex-1">
+                <span className={cn('block whitespace-nowrap text-sm font-medium lg:whitespace-normal lg:break-words', isActive ? 'text-foreground' : 'text-secondary-text')}>
+                  {item.title}
+                </span>
+                {item.description ? (
+                  <span className={cn('mt-1 hidden break-words text-xs leading-5 lg:block', isActive ? 'text-secondary-text' : 'text-muted-text')}>
+                    {item.description}
+                  </span>
+                ) : null}
+              </span>
             </button>
           );
         })}

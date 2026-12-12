@@ -1,5 +1,5 @@
 import type React from 'react';
-import { lazy, useEffect, useMemo, useState } from 'react';
+import { lazy, useEffect, useMemo } from 'react';
 import {
   Navigate,
   createBrowserRouter,
@@ -16,7 +16,6 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { UiLanguageProvider, useUiLanguage } from './contexts/UiLanguageContext';
 import { useAgentChatStore } from './stores/agentChatStore';
 import { resolveLoginRedirect } from './utils/loginRedirect';
-import { fork3Api, type Fork3DefaultHome } from './api/fork3';
 import './App.css';
 
 const HomePage = lazy(() => import('./pages/HomePage'));
@@ -31,34 +30,11 @@ const DataCenterPage = lazy(() => import('./pages/DataCenterPage'));
 const OverviewPage = lazy(() => import('./pages/fork3/OverviewPage'));
 const SimMethodsPage = lazy(() => import('./pages/fork3/SimMethodsPage'));
 const AiComparePage = lazy(() => import('./pages/fork3/AiComparePage'));
-const ManualPage = lazy(() => import('./pages/fork3/ManualPage'));
+const ReportsPage = lazy(() => import('./pages/fork3/ReportsPage'));
+const WatchlistAnalysisPage = lazy(() => import('./pages/fork3/WatchlistAnalysisPage'));
 
-/**
- * 根路径按 fork3 设置决定渲染总览页还是原首页。
- * 只在挂载时请求一次；失败（后端未升级/接口异常）默认总览页，不重试、不跳转，避免死循环。
- */
-const RootPage: React.FC = () => {
-  const [defaultHome, setDefaultHome] = useState<Fork3DefaultHome | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fork3Api.getHomeSetting()
-      .then((setting) => {
-        if (!cancelled) setDefaultHome(setting.default_home === 'home' ? 'home' : 'overview');
-      })
-      .catch(() => {
-        if (!cancelled) setDefaultHome('overview');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (defaultHome === null) {
-    return <PageLoadingFallback />;
-  }
-  return defaultHome === 'home' ? <HomePage /> : <OverviewPage />;
-};
+/** fork34：默认首页设置已取消，打开站点固定进总览（今日决策台）。 */
+const RootPage: React.FC = () => <OverviewPage />;
 
 const AppContent: React.FC = () => {
   const location = useLocation();
@@ -67,6 +43,27 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     useAgentChatStore.getState().setCurrentRoute(location.pathname);
+  }, [location.pathname]);
+
+  // fork34：页面标题随路由更新，不残留上一页标题。
+  useEffect(() => {
+    const titles: Record<string, string> = {
+      '/': '总览 - DSA',
+      '/overview': '总览 - DSA',
+      '/home': '分析首页 - DSA',
+      '/portfolio': '持仓 - DSA',
+      '/sim': '模拟盘 - DSA',
+      '/screening': '选股 - DSA',
+      '/ai-compare': 'AI 对照 - DSA',
+      '/reports': '分析报告 - DSA',
+      '/watchlist-analysis': '自选股分析 - DSA',
+      '/alerts': '告警 - DSA',
+      '/chat': '问股 - DSA',
+      '/data': '数据健康 - DSA',
+      '/settings': '设置 - DSA',
+      '/login': '登录 - DSA',
+    };
+    document.title = titles[location.pathname] ?? 'DSA';
   }, [location.pathname]);
 
   if (isLoading) {
@@ -124,10 +121,11 @@ const routeChildren = [
   { path: '/sim', element: <SimMethodsPage /> },
   { path: '/screening', element: <StockScreeningPage /> },
   { path: '/ai-compare', element: <AiComparePage /> },
+  { path: '/reports', element: <ReportsPage /> },
+  { path: '/watchlist-analysis', element: <WatchlistAnalysisPage /> },
   { path: '/alerts', element: <AlertsPage /> },
   { path: '/chat', element: <ChatPage /> },
   { path: '/data', element: <DataCenterPage /> },
-  { path: '/manual', element: <ManualPage /> },
   { path: '/settings', element: <SettingsPage /> },
   // 旧入口收纳重定向（B 版信息架构）：安全与 API、回测、用量不再占独立导航
   { path: '/security', element: <Navigate to="/settings#security" replace /> },

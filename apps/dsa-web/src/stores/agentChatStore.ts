@@ -207,6 +207,15 @@ function mergeChatState(current: AgentChatState, incoming: DecodedChatState,
   };
 }
 
+function dedupeSessions<T extends { session_id: string }>(sessions: T[]): T[] {
+  const seen = new Set<string>();
+  return sessions.filter((s) => {
+    if (!s.session_id || seen.has(s.session_id)) return false;
+    seen.add(s.session_id);
+    return true;
+  });
+}
+
 export const useAgentChatStore = create<AgentChatState & AgentChatActions>((set, get) => {
   const resetSession = (sessionId: string) => {
     const previous = get();
@@ -269,7 +278,7 @@ export const useAgentChatStore = create<AgentChatState & AgentChatActions>((set,
     set({ sessionsLoading: true });
     try {
       const sessions = await agentApi.getChatSessions();
-      set({ sessions });
+      set({ sessions: dedupeSessions(sessions) });
     } catch {
       // Ignore load errors
     } finally {
@@ -284,7 +293,7 @@ export const useAgentChatStore = create<AgentChatState & AgentChatActions>((set,
     set({ hasInitialLoad: true, sessionsLoading: true });
 
     try {
-      const sessionList = await agentApi.getChatSessions();
+      const sessionList = dedupeSessions(await agentApi.getChatSessions());
       if (get().sessionEpoch !== sessionEpoch) return;
       set({ sessions: sessionList });
 

@@ -24,7 +24,6 @@ import {
   IntelligentImport,
   LLMChannelEditor,
   type LLMChannelEditorActions,
-  NotificationTestPanel,
   SettingsCategoryNav,
   SettingsAlert,
   SettingsField,
@@ -46,8 +45,7 @@ import type {
   SystemConfigUpdateItem,
 } from '../types/systemConfig';
 import type { UiLanguage, UiTextKey } from '../i18n/uiText';
-import { HoldingPlansSection, HomeSettingSection, SecuritySections } from './fork3/SecurityPage';
-import { BarkConfig } from '../components/fork31/BarkConfig';
+import { HoldingPlansSection, SecuritySections } from './fork3/SecurityPage';
 import { ThemeToggle } from '../components/theme/ThemeToggle';
 import { NotifyChannels } from '../components/fork31/NotifyChannels';
 import TokenUsagePage from './TokenUsagePage';
@@ -796,6 +794,14 @@ const SchedulerSettingsCard: React.FC<SchedulerSettingsCardProps> = ({
   );
 };
 
+const FORK34_SETTINGS_ITEMS = [
+  { key: 'plans', title: '持仓计划', description: '触发点与操作计划' },
+  { key: 'notify', title: '告警通知', description: 'Bark / 邮件 / PushPlus 与告警发送目标' },
+  { key: 'security', title: '安全与 API', description: 'API 密钥与二次验证' },
+  { key: 'usage', title: '用量', description: 'AI 调用统计' },
+  { key: 'appearance', title: '外观', description: '浅色 / 深色 / 跟随系统' },
+];
+
 const SettingsPage: React.FC = () => {
   const { authEnabled, passwordChangeable } = useAuth();
   const location = useLocation();
@@ -824,10 +830,6 @@ const SettingsPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [settingsMode, setSettingsMode] = useState<'all' | 'essential'>('essential');
   // 安全与 API 已从侧边栏移到设置页内；/settings?section=security 可直达展开。
-  const [securityOpen, setSecurityOpen] = useState(
-    () => new URLSearchParams(location.search).get('section') === 'security' || location.hash === '#security',
-  );
-  const [usageOpen, setUsageOpen] = useState(() => location.hash === '#usage');
   const envBackupImportRef = useRef<HTMLInputElement | null>(null);
   const setupStatusRequestIdRef = useRef(0);
   const lastAppliedCategorySearchRef = useRef<string | null>(null);
@@ -1527,16 +1529,6 @@ const SettingsPage: React.FC = () => {
           <div className="flex w-full flex-wrap items-center gap-2 [&>button]:flex-1 sm:w-auto sm:[&>button]:flex-none">
             <Button
               type="button"
-              variant={securityOpen ? 'settings-primary' : 'settings-secondary'}
-              size="sm"
-              className="px-2.5"
-              aria-expanded={securityOpen}
-              onClick={() => setSecurityOpen((prev) => !prev)}
-            >
-              安全与 API
-            </Button>
-            <Button
-              type="button"
               variant="settings-secondary"
               size="sm"
               className="px-2.5"
@@ -1643,13 +1635,6 @@ const SettingsPage: React.FC = () => {
         ) : null}
       </div>
 
-      {/* fork33 设置首屏：最常用的三样放最上面，不用先打开「安全与 API」 */}
-      <section id="quick-settings" className="mb-4 flex flex-col gap-4">
-        <HomeSettingSection />
-        <HoldingPlansSection />
-        <BarkConfig />
-      </section>
-
       {loadError ? (
         <ApiErrorAlert
           error={loadError}
@@ -1658,41 +1643,6 @@ const SettingsPage: React.FC = () => {
           className="mb-4"
         />
       ) : null}
-
-      {securityOpen ? (
-        <section id="security" className="mb-4 space-y-3">
-          <div>
-            <h2 className="text-base font-semibold text-foreground">安全与 API</h2>
-            <p className="mt-0.5 text-xs text-muted-text">这里只管 API 密钥和 Authenticator 二次验证；默认首页、持仓计划、Bark 在上面首屏。</p>
-          </div>
-          <SecuritySections />
-        </section>
-      ) : null}
-
-      <section id="appearance" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border settings-border bg-card/90 px-4 py-3">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold text-foreground">外观</h2>
-          <p className="mt-0.5 text-xs text-muted-text">界面语言固定中文；这里选浅色、深色或跟随系统。</p>
-        </div>
-        <ThemeToggle />
-      </section>
-
-      <section id="notify" className="mb-4">
-        <NotifyChannels />
-      </section>
-
-      <section id="usage" className="mb-4 rounded-lg border settings-border bg-card/90 px-4 py-3 shadow-soft-card">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-foreground">用量</h2>
-            <p className="mt-0.5 text-xs text-muted-text">AI 模型调用次数和花费统计，平时不用看。</p>
-          </div>
-          <Button type="button" variant="settings-secondary" size="sm" aria-expanded={usageOpen} onClick={() => setUsageOpen((prev) => !prev)}>
-            {usageOpen ? '收起用量' : '展开用量'}
-          </Button>
-        </div>
-        {usageOpen ? <div className="mt-3 min-w-0"><TokenUsagePage /></div> : null}
-      </section>
 
       {isLoading ? (
         <SettingsLoading />
@@ -1704,11 +1654,32 @@ const SettingsPage: React.FC = () => {
               itemsByCategory={itemsByCategory}
               activeCategory={activeCategory}
               onSelect={setActiveCategory}
+              extraItems={FORK34_SETTINGS_ITEMS}
             />
           </aside>
 
           <section className="space-y-4">
-            {trimmedSearchQuery ? (
+            {activeCategory === 'plans' && !trimmedSearchQuery ? (
+              <HoldingPlansSection />
+            ) : activeCategory === 'notify' && !trimmedSearchQuery ? (
+              <NotifyChannels />
+            ) : activeCategory === 'security' && !trimmedSearchQuery ? (
+              <SecuritySections />
+            ) : activeCategory === 'usage' && !trimmedSearchQuery ? (
+              <div className="rounded-lg border settings-border bg-card/90 px-4 py-3 shadow-soft-card">
+                <h2 className="text-base font-semibold text-foreground">用量</h2>
+                <p className="mt-0.5 text-xs text-muted-text">AI 模型调用次数和花费统计，平时不用看。</p>
+                <div className="mt-3 min-w-0"><TokenUsagePage /></div>
+              </div>
+            ) : activeCategory === 'appearance' && !trimmedSearchQuery ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border settings-border bg-card/90 px-4 py-3">
+                <div className="min-w-0">
+                  <h2 className="text-base font-semibold text-foreground">外观</h2>
+                  <p className="mt-0.5 text-xs text-muted-text">界面语言固定中文；这里选浅色、深色或跟随系统。</p>
+                </div>
+                <ThemeToggle />
+              </div>
+            ) : trimmedSearchQuery ? (
               <SettingsSectionCard
                 title={t('settings.searchResultsTitle', { count: searchMatches.length })}
                 actions={(
@@ -2049,19 +2020,6 @@ const SettingsPage: React.FC = () => {
             {!trimmedSearchQuery && activeCategory === 'system' && passwordChangeable ? (
               <ChangePasswordCard />
             ) : null}
-            {!trimmedSearchQuery && activeCategory === 'notification' ? (
-              <SettingsPanelErrorBoundary
-                title={t('settings.notificationTest')}
-                resetKey={`notification-test:${configVersion}`}
-                diagnosticHint={settingsPanelDiagnosticHint}
-              >
-                <NotificationTestPanel
-                  items={rawActiveItems.map((item) => ({ key: item.key, value: String(item.value ?? '') }))}
-                  maskToken={maskToken}
-                  disabled={isSaving || isLoading || isImportingEnv}
-                />
-              </SettingsPanelErrorBoundary>
-            ) : null}
             {!trimmedSearchQuery && activeCategory === 'agent' ? (
               <SettingsPanelErrorBoundary
                 title={t('settings.agentBackendStatus')}
@@ -2082,7 +2040,7 @@ const SettingsPage: React.FC = () => {
                 </SettingsSectionCard>
               </SettingsPanelErrorBoundary>
             ) : null}
-            {!trimmedSearchQuery ? (
+            {!trimmedSearchQuery && !FORK34_SETTINGS_ITEMS.some((item) => item.key === activeCategory) ? (
               shouldGuardActiveConfigPanel && hasActiveConfigItems ? (
                 <SettingsPanelErrorBoundary
                   title={activeConfigPanelErrorTitle}

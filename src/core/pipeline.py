@@ -131,6 +131,10 @@ from bot.models import BotMessage
 
 logger = logging.getLogger(__name__)
 
+# fork34: per-thread current stock code so _emit_progress can attribute
+# stage updates during concurrent batch runs.
+_PROGRESS_LOCAL = threading.local()
+
 _CN_SHARES_PER_LOT = 100
 _CN_DAILY_SHARE_SOURCES = frozenset({"TushareFetcher", "TencentFetcher", "YfinanceFetcher"})
 
@@ -619,6 +623,15 @@ class StockAnalysisPipeline:
 
     def _emit_progress(self, progress: int, message: str) -> None:
         """Best-effort bridge from pipeline stages to task SSE progress."""
+        # fork34: scheduled/batch runs have no task-queue callback; feed the
+        # fork3 progress registry so the web progress bar can follow along.
+        # No-ops unless pipeline.run() opened a registry run for this code.
+        try:
+            from src.fork3.analysis_progress import update_stock as _progress_update
+
+            _progress_update(getattr(_PROGRESS_LOCAL, "code", None), progress, message)
+        except Exception:  # noqa: BLE001 - progress reporting must never break analysis
+            pass
         callback = getattr(self, "progress_callback", None)
         if callback is None:
             return
@@ -4528,6 +4541,7 @@ class StockAnalysisPipeline:
             AnalysisResult 或 None
         """
         logger.info(f"========== Processing {code} ==========")
+        _PROGRESS_LOCAL.code = code
 
         from src.services.history_loader import set_frozen_target_date, reset_frozen_target_date
         frozen_td = self._resolve_resume_target_date(
@@ -4624,6 +4638,7 @@ class StockAnalysisPipeline:
             logger.exception(f"[{code}] Unexpected error during processing: {e}")
             return None
         finally:
+            _PROGRESS_LOCAL.code = None
             reset_run_diagnostic_context(diag_token)
             reset_frozen_target_date(token)
     
@@ -4723,6 +4738,14 @@ class StockAnalysisPipeline:
 
         logger.info(f"===== Starting analysis for {len(stock_codes)} stocks =====")
         logger.info(f"Stock list: {', '.join(stock_codes)}")
+        # fork34: open a progress-registry run so the web progress bar can
+        # follow scheduled/batch analysis (these runs bypass the task queue).
+        try:
+            from src.fork3.analysis_progress import begin_run as _progress_begin
+
+            _progress_begin(list(stock_codes), source=getattr(self, "query_source", None) or "scheduled")
+        except Exception:  # noqa: BLE001
+            pass
         logger.info(f"Concurrency: {self.max_workers}, mode: {'fetch-only' if dry_run else 'full analysis'}")
 
         # 冻结本轮运行的统一参考时间，避免跨市场收盘边界时同批股票使用不同目标交易日。
@@ -4846,6 +4869,16 @@ class StockAnalysisPipeline:
                                 f"[{code}] Analysis result marked as failed, excluded from summary: "
                                 f"{result.error_message or 'unknown reason'}"
                             )
+                        try:
+                            from src.fork3.analysis_progress import finish_stock as _progress_finish
+
+                            _progress_finish(
+                                code,
+                                bool(result and result.success),
+                                getattr(result, "error_message", None) if result else "分析返回空结果",
+                            )
+                        except Exception:  # noqa: BLE001
+                            pass
 
                         # Issue #128: 分析间隔 - 在个股分析和大盘分析之间添加延迟
                         if completed_count < len(stock_codes) and analysis_delay > 0:
@@ -4854,9 +4887,21 @@ class StockAnalysisPipeline:
 
                     except Exception as e:
                         logger.error(f"[{code}] Task execution failed: {e}")
+                        try:
+                            from src.fork3.analysis_progress import finish_stock as _progress_finish
+
+                            _progress_finish(code, False, str(e))
+                        except Exception:  # noqa: BLE001
+                            pass
 
         finally:
             executor.shutdown(wait=False, cancel_futures=True)
+            try:
+                from src.fork3.analysis_progress import end_run as _progress_end
+
+                _progress_end()
+            except Exception:  # noqa: BLE001
+                pass
 
         # 统计
         elapsed_time = time.time() - start_time

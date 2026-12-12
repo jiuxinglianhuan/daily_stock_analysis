@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, Bell, BookOpen, BriefcaseBusiness, Database, LayoutDashboard, LogOut, MessageSquareQuote, Search, Settings2, Wallet } from 'lucide-react';
+import { Activity, Bell, BriefcaseBusiness, Database, FileText, ListChecks, LayoutDashboard, LogOut, MessageSquareQuote, Search, Settings2, Wallet } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAgentChatStore } from '../../stores/agentChatStore';
@@ -29,6 +29,8 @@ type NavItem = {
 const MAIN_ITEMS: NavItem[] = [
   { key: 'overview', labelKey: 'layout.nav.overview', to: '/overview', icon: LayoutDashboard },
   { key: 'portfolio', labelKey: 'layout.nav.portfolio', to: '/portfolio', icon: BriefcaseBusiness },
+  { key: 'watchlist-analysis', labelKey: 'layout.nav.watchlistAnalysis', to: '/watchlist-analysis', icon: ListChecks },
+  { key: 'reports', labelKey: 'layout.nav.reports', to: '/reports', icon: FileText },
   { key: 'sim', labelKey: 'layout.nav.sim', to: '/sim', icon: Wallet },
   { key: 'screening', labelKey: 'layout.nav.screening', to: '/screening', icon: Search },
   { key: 'ai-compare', labelKey: 'layout.nav.decisionSignals', to: '/ai-compare', icon: Activity },
@@ -38,7 +40,6 @@ const MAIN_ITEMS: NavItem[] = [
 const TOOL_ITEMS: NavItem[] = [
   { key: 'chat', labelKey: 'layout.nav.chat', to: '/chat', icon: MessageSquareQuote, badge: 'completion' },
   { key: 'data', labelKey: 'layout.nav.dataCenter', to: '/data', icon: Database },
-  { key: 'manual', labelKey: 'layout.nav.manual', to: '/manual', icon: BookOpen },
   { key: 'settings', labelKey: 'layout.nav.settings', to: '/settings', icon: Settings2 },
 ];
 

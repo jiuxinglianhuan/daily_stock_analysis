@@ -404,6 +404,311 @@ async def sim_methods():
     return _methods()
 
 
+# ---- 模拟盘设置/账户直通账本（fork34） --------------------------------------
+
+class SimSettingsRequest(BaseModel):
+    quote_source: Optional[str] = None
+    refresh_seconds: Optional[int] = None
+
+
+class SimFeeRateRequest(BaseModel):
+    effective_date: str = ""
+    buy_rate: float = 0
+    sell_rate: float = 0
+    note: str = ""
+
+
+class SimPasswordRequest(BaseModel):
+    password: str = ""
+
+
+class SimApiKeyRequest(BaseModel):
+    name: str = ""
+
+
+class SimAccountRequest(BaseModel):
+    display: str = ""
+    group: str = "短线"
+    initial_capital: float = 30000
+    name: str = ""
+    cash: Optional[float] = None
+
+
+class SimTradeEditRequest(BaseModel):
+    date: str = ""
+    side: str = ""
+    price: float = 0
+    shares: int = 0
+
+
+@router.get("/sim/settings", summary="模拟盘设置（直通账本：行情源/费率历史/刷新间隔）")
+async def sim_settings_get():
+    from src.fork3.sim_proxy import sim_settings_get as _get
+
+    return _get()
+
+
+@router.post("/sim/settings", summary="保存模拟盘设置（直通账本）")
+async def sim_settings_save(request: Request, body: SimSettingsRequest):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.sim_proxy import sim_settings_save as _save
+
+    updates = {k: v for k, v in body.model_dump().items() if v is not None}
+    return _save(updates)
+
+
+@router.post("/sim/fee-rates", summary="新增一档费率（直通账本）")
+async def sim_fee_rate_add(request: Request, body: SimFeeRateRequest):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.sim_proxy import sim_fee_rate_add as _add
+
+    return _add(body.model_dump())
+
+
+@router.post("/sim/fee-rates/{rate_id}/activate", summary="费率设为当前（直通账本）")
+async def sim_fee_rate_activate(request: Request, rate_id: int):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.sim_proxy import sim_fee_rate_activate as _activate
+
+    return _activate(rate_id)
+
+
+@router.delete("/sim/fee-rates/{rate_id}", summary="删一档费率（直通账本）")
+async def sim_fee_rate_delete(request: Request, rate_id: int):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.sim_proxy import sim_fee_rate_delete as _delete
+
+    return _delete(rate_id)
+
+
+@router.post("/sim/settings/password", summary="模拟账本登录密码（直通账本）")
+async def sim_password_save(request: Request, body: SimPasswordRequest):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.sim_proxy import sim_password_save as _save
+
+    return _save(body.password)
+
+
+@router.get("/sim/api-keys", summary="模拟账本 API 密钥列表（直通账本）")
+async def sim_api_keys_list(request: Request):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.sim_proxy import sim_api_keys_list as _list
+
+    return _list()
+
+
+@router.post("/sim/api-keys", summary="生成模拟账本 API 密钥（直通账本，只返回一次）")
+async def sim_api_key_create(request: Request, body: SimApiKeyRequest):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.sim_proxy import sim_api_key_create as _create
+
+    return _create(body.name)
+
+
+@router.delete("/sim/api-keys/{key_id}", summary="吊销模拟账本 API 密钥（直通账本）")
+async def sim_api_key_revoke(request: Request, key_id: int):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.sim_proxy import sim_api_key_revoke as _revoke
+
+    return _revoke(key_id)
+
+
+@router.post("/sim/accounts", summary="新增模拟账户（直通账本）")
+async def sim_account_create(request: Request, body: SimAccountRequest):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.sim_proxy import sim_account_create as _create
+
+    return _create({"display": body.display, "group": body.group,
+                    "initial_capital": body.initial_capital})
+
+
+@router.put("/sim/accounts/{name}", summary="编辑模拟账户（直通账本）")
+async def sim_account_update(request: Request, name: str, body: SimAccountRequest):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.sim_proxy import sim_account_update as _update
+
+    updates = {"display": body.display, "group": body.group,
+               "initial_capital": body.initial_capital}
+    if body.cash is not None:
+        updates["cash"] = body.cash
+    return _update(name, updates)
+
+
+@router.delete("/sim/accounts/{name}", summary="删除模拟账户（直通账本）")
+async def sim_account_delete(request: Request, name: str):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.sim_proxy import sim_account_delete as _delete
+
+    return _delete(name)
+
+
+@router.put("/sim/trades/{trade_id}", summary="编辑模拟交易（直通账本）")
+async def sim_trade_update(request: Request, trade_id: int, body: SimTradeEditRequest):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.sim_proxy import sim_trade_update as _update
+
+    return _update(trade_id, body.model_dump())
+
+
+@router.delete("/sim/trades/{trade_id}", summary="删除模拟交易（直通账本）")
+async def sim_trade_delete(request: Request, trade_id: int):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.sim_proxy import sim_trade_delete as _delete
+
+    return _delete(trade_id)
+
+
+@router.delete("/sim/watchlist/{item_id}", summary="删除关注条目（直通账本）")
+async def sim_watch_delete(request: Request, item_id: int):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.sim_proxy import sim_watch_delete as _delete
+
+    return _delete(item_id)
+
+
+@router.get("/sim/kline", summary="关注详情日K（直通账本）")
+async def sim_kline(code: str = ""):
+    from src.fork3.sim_proxy import sim_kline as _kline
+
+    return _kline(code)
+
+
+@router.get("/sim/minute", summary="关注详情分时（直通账本）")
+async def sim_minute(code: str = ""):
+    from src.fork3.sim_proxy import sim_minute as _minute
+
+    return _minute(code)
+
+
+@router.get("/sim/quote", summary="模拟盘行情查询（直通账本）")
+async def sim_quote(codes: str = ""):
+    from src.fork3.sim_proxy import sim_quote as _quote
+
+    return _quote(codes)
+
+
+@router.get("/sim/backup", summary="下载模拟账本数据库备份（直通账本）")
+async def sim_backup(request: Request):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from fastapi.responses import Response
+
+    from src.fork3.sim_proxy import sim_download
+
+    try:
+        data, ctype, filename = sim_download("/api/backup")
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse(status_code=502, content={
+            "error": "ledger_unavailable", "message": f"账本备份下载失败：{exc}"})
+    return Response(content=data, media_type=ctype, headers={
+        "Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@router.get("/sim/export.csv", summary="导出模拟交易 CSV（直通账本）")
+async def sim_export_csv(request: Request):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from fastapi.responses import Response
+
+    from src.fork3.sim_proxy import sim_download
+
+    try:
+        data, ctype, filename = sim_download("/api/export.csv")
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse(status_code=502, content={
+            "error": "ledger_unavailable", "message": f"账本 CSV 导出失败：{exc}"})
+    return Response(content=data, media_type="text/csv; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+# ---- 盯盘引擎 / 盘中结论（fork34） ------------------------------------------
+
+class IntradayNoteRequest(BaseModel):
+    content: str = ""
+    code: str = ""
+    name: str = ""
+    title: str = ""
+    verdict: str = ""
+
+
+@router.get("/analysis-progress", summary="分析执行进度（当前股票/阶段/已完成数/失败原因）")
+async def analysis_progress():
+    from src.fork3.analysis_progress import progress_snapshot
+
+    return progress_snapshot()
+
+
+@router.get("/watch/status", summary="盯盘引擎状态（触发点轮询）")
+async def watch_status():
+    from src.fork3.watch_engine import watch_status as _status
+
+    return _status()
+
+
+@router.get("/watch/events", summary="触发点到价历史")
+async def watch_events(limit: int = 50):
+    from src.fork3.watch_engine import trigger_events
+
+    return {"events": trigger_events(limit=limit)}
+
+
+@router.post("/watch/check", summary="立即跑一轮触发点检查")
+async def watch_check():
+    from src.fork3.watch_engine import check_triggers
+
+    return check_triggers()
+
+
+@router.post("/intraday-note", summary="写入盘中结论（Muse 盘中检查，总览显示）")
+async def intraday_note_create(body: IntradayNoteRequest):
+    from src.fork3.intraday import add_intraday_note
+
+    try:
+        return {"ok": True, **add_intraday_note(
+            body.content, code=body.code, name=body.name,
+            title=body.title, verdict=body.verdict)}
+    except ValueError as exc:
+        return _unprocessable(str(exc))
+
+
+@router.get("/intraday-note", summary="最新盘中结论")
+async def intraday_note_latest(limit: int = 5):
+    from src.fork3.intraday import latest_intraday_notes
+
+    notes = latest_intraday_notes(limit=limit)
+    return {"notes": notes, "latest": notes[0] if notes else None}
+
+
 # ---- 完整度 / 摘要 / 总览 ----------------------------------------------------
 
 @router.get("/completeness/{day}", summary="数据完整度矩阵")
@@ -528,7 +833,7 @@ async def bark_config_get():
     return bark_config_status()
 
 
-@router.put("/notify/bark", summary="保存 Bark 配置到 .env（仅网页会话，密钥不回显）")
+@router.put("/notify/bark", summary="保存 Bark 配置到数据库（仅网页会话，密钥不回显）")
 async def bark_config_put(request: Request, body: BarkConfigRequest):
     denied = _require_session(request)
     if denied:
@@ -539,9 +844,9 @@ async def bark_config_put(request: Request, body: BarkConfigRequest):
         return save_bark_config(body.server_url, body.device_key)
     except ValueError as exc:
         return _unprocessable(str(exc))
-    except OSError:
-        logger.exception("[fork3] failed to write Bark config to .env")
+    except Exception:
+        logger.exception("[fork3] failed to save Bark config to DB")
         return JSONResponse(status_code=500, content={
-            "error": "env_write_failed",
-            "message": "配置没写进去：服务器上的 .env 文件不可写，请检查文件权限后重试",
+            "error": "bark_save_failed",
+            "message": "Bark 配置没存进去：数据库写入失败，请稍后重试；反复失败看服务器日志",
         })

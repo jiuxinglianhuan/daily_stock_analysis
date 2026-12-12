@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UiLanguageProvider } from '../../../contexts/UiLanguageContext';
 import OverviewPage from '../OverviewPage';
-import SecurityPage, { HoldingPlansSection, HomeSettingSection } from '../SecurityPage';
+import SecurityPage, { HoldingPlansSection } from '../SecurityPage';
 import SimMethodsPage from '../SimMethodsPage';
 
 const api = vi.hoisted(() => ({
@@ -20,10 +20,14 @@ const api = vi.hoisted(() => ({
   getHoldingPlans: vi.fn(),
   saveHoldingPlan: vi.fn(),
   getHomeSetting: vi.fn(),
+  getAnalysisProgress: vi.fn(),
   saveHomeSetting: vi.fn(),
 }));
 
 vi.mock('../../../api/fork3', () => ({ fork3Api: api }));
+vi.mock('../../../api/history', () => ({
+  historyApi: { getList: vi.fn(async () => ({ total: 0, page: 1, limit: 3, items: [] })) },
+}));
 
 function wrap(node: React.ReactNode) {
   return render(
@@ -71,33 +75,44 @@ const overviewFixture = {
 describe('fork3 pages', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    api.getAnalysisProgress.mockResolvedValue({
+      running: false, stage: 'queued', stage_label: '排队', progress: 0,
+      current_code: null, current_name: null, message: null, total: 0,
+      completed_count: 0, failed_count: 0, active_count: 0,
+      finished_at: null, latest_report: null, error: null, stages: [], tasks: [],
+    });
   });
 
-  it('overview renders reports, holdings, ledger, completeness and announcements', async () => {
+  it('overview is a decision desk: verdict, trigger bars, watch cards, sim line, health line', async () => {
     api.getOverview.mockResolvedValue(overviewFixture);
     wrap(<OverviewPage />);
-    // 四问顺序固定
-    expect(await screen.findByRole('heading', { name: '① 我的钱怎样' })).toBeInTheDocument();
+    // 今日决策台顺序固定
+    expect(await screen.findByRole('heading', { name: '今日结论' })).toBeInTheDocument();
     const headings = screen.getAllByRole('heading').map((h) => h.textContent);
-    const order = ['① 我的钱怎样', '② 今天要不要动', '③ 自选股动态', '④ 方法行不行']
+    const order = ['今日结论', '触发点距离', '自选股动态', '模拟盘与 AI 对照']
       .map((title) => headings.indexOf(title));
     expect(order.every((idx) => idx >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(screen.getByText('真钱')).toBeInTheDocument();
-    expect(screen.getByText('可用现金')).toBeInTheDocument();
-    expect(screen.getByText(/今天不用动/)).toBeInTheDocument();
-    expect(screen.getAllByText(/最近触发点/).length).toBeGreaterThan(0);
+    // 结论大字 + 三数（持仓明细不在总览）
+    expect(screen.getByText('今天不动')).toBeInTheDocument();
+    expect(screen.getByText('总资产（真钱）')).toBeInTheDocument();
+    expect(screen.getByText('今日盈亏')).toBeInTheDocument();
+    expect(screen.getByText('仓位')).toBeInTheDocument();
+    expect(screen.queryByText('成本价（元）')).not.toBeInTheDocument();
+    // 触发点距离条 + 最接近
+    expect(screen.getByText('最接近')).toBeInTheDocument();
+    expect(screen.getAllByText(/还差 1.00 元/).length).toBeGreaterThan(0);
+    // 自选小卡
     expect(screen.getByText(/距买点「低吸买区」还差 0.50 元/)).toBeInTheDocument();
-    expect(screen.getByText('模拟 · 不是真钱')).toBeInTheDocument();
-    expect(screen.getByText(/系统命中率/)).toBeInTheDocument();
-    expect(screen.getByText('实测')).toBeInTheDocument();
-    expect(screen.getByText('缺失')).toBeInTheDocument();
-    expect(screen.getAllByText('示例公告').length).toBeGreaterThan(0);
-    // 商品/同行过期标时间，不拿横线糊弄
+    expect(screen.getAllByText(/示例公告/).length).toBeGreaterThan(0);
+    // AI 对照记分小条 + 数据健康一行
+    expect(screen.getByText(/AI 对照记分/)).toBeInTheDocument();
+    expect(screen.getByText(/数据健康：有 1 项数据缺失/)).toBeInTheDocument();
+    // 同行只比持仓股、商品过期标时间
+    expect(screen.getByText('持仓股同行对比')).toBeInTheDocument();
     expect(screen.getAllByText('已过期').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/数据日期 2026-12-01/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/周涨跌暂无/)).toBeInTheDocument();
-    expect(screen.getByText('财联社')).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('CNY');
   });
 
@@ -133,7 +148,7 @@ describe('fork3 pages', () => {
 
   it('sim page degrades on ledger error and shows gate + candidates', async () => {
     api.getSimOverview.mockResolvedValue({
-      accounts: [{ id: 1, name: '方法A', equity: 110, principal: 100, profit: 10, profit_pct: 10, positions_count: 2 }],
+      accounts: [{ id: 1, name: '方法A', display: '方法A', account_name: '方法A', group: '短线', equity: 110, principal: 100, initial_capital: 100, profit: 10, pnl: 10, profit_pct: 10, pnl_pct: 10, cash: 50, market_value: 60, positions_count: 2, trade_count: 3, closed_trades: 1, win_rate: 1, today_change: 1, status: '持有中' }],
       total: { equity: 110, principal: 100, profit: 10, profit_pct: 10 },
       error: '账本连接失败',
     });
@@ -146,26 +161,24 @@ describe('fork3 pages', () => {
     });
     wrap(<SimMethodsPage />);
     expect(await screen.findByText('模拟盘账本暂时连不上')).toBeInTheDocument();
-    expect(screen.getByText('方法A')).toBeInTheDocument();
+    expect(screen.getAllByText(/方法A/).length).toBeGreaterThan(0);
     expect(screen.getByText(/门开/)).toBeInTheDocument();
     expect(screen.getByText('80.0%')).toBeInTheDocument();
   });
 
-  it('security page creates key once, binds totp and saves plan/home', async () => {
+  it('security page creates key once, binds totp and saves plan', async () => {
     api.listApiKeys.mockResolvedValue({ keys: [] });
     api.createApiKey.mockResolvedValue({ id: 1, name: 'muse', prefix: 'dsa_x', scope: 'read', api_key: 'dsa_secret_once' });
     api.getTotpStatus.mockResolvedValue({ enabled: false, pending: false });
     api.setupTotp.mockResolvedValue({ secret: 'ABC123', otpauth_url: 'otpauth://totp/DSA?secret=ABC123' });
     api.enableTotp.mockResolvedValue({ ok: true, backup_codes: ['code-1', 'code-2'] });
-    api.getHomeSetting.mockResolvedValue({ default_home: 'overview' });
-    api.saveHomeSetting.mockResolvedValue({ ok: true });
     api.getHoldingPlans.mockResolvedValue({
       plans: [{ code: '000001', core_shares: 60, active_shares: 40, triggers: [{ label: '卖区', price_low: 11, price_high: 12 }], note: '' }],
     });
     api.saveHoldingPlan.mockResolvedValue({ ok: true });
 
-    // fork33：默认首页与持仓计划已移设置首屏，安全页只管密钥与二次验证
-    wrap(<><SecurityPage /><HomeSettingSection /><HoldingPlansSection /></>);
+    // fork34：默认首页已取消；安全页只管密钥与二次验证，计划在设置分类里
+    wrap(<><SecurityPage /><HoldingPlansSection /></>);
     expect(await screen.findByText('还没有 API 密钥')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('备注名称'), { target: { value: 'muse' } });
@@ -178,9 +191,6 @@ describe('fork3 pages', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认启用' }));
     expect(await screen.findByText('code-1')).toBeInTheDocument();
     expect(api.enableTotp).toHaveBeenCalledWith('123456');
-
-    fireEvent.click(screen.getByRole('button', { name: '原首页' }));
-    await waitFor(() => expect(api.saveHomeSetting).toHaveBeenCalledWith('home'));
 
     fireEvent.click(screen.getByRole('button', { name: '保存计划' }));
     await waitFor(() => expect(api.saveHoldingPlan).toHaveBeenCalledWith(expect.objectContaining({

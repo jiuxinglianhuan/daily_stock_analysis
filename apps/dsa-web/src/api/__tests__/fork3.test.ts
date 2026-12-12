@@ -36,20 +36,11 @@ describe('fork3Api', () => {
     expect(client.post).toHaveBeenCalledWith('/api/v1/fork3/totp/disable', { password: 'pw', code: '654321' });
   });
 
-  it('home setting rejects non-200 instead of triggering auth redirect', async () => {
-    client.get.mockResolvedValueOnce({ status: 401, data: {} });
-    await expect(fork3Api.getHomeSetting()).rejects.toThrow('HTTP 401');
-    const config = client.get.mock.calls[0][1] as { validateStatus: (s: number) => boolean };
-    expect(config.validateStatus(401)).toBe(true);
-    expect(config.validateStatus(500)).toBe(false);
-  });
 
-  it('saves holding plan and home setting with snake_case', async () => {
+  it('saves holding plan with snake_case', async () => {
     client.put.mockResolvedValue({ data: { ok: true } });
     await fork3Api.saveHoldingPlan({ code: '000001', core_shares: 100, active_shares: 0, triggers: [], note: null });
     expect(client.put).toHaveBeenCalledWith('/api/v1/fork3/holdings/plan', expect.objectContaining({ core_shares: 100 }));
-    await fork3Api.saveHomeSetting('overview');
-    expect(client.put).toHaveBeenCalledWith('/api/v1/fork3/settings/home', { default_home: 'overview' });
   });
 });
 

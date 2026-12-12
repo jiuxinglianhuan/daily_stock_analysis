@@ -6,8 +6,8 @@ import { SectionCard } from '../../pages/fork3/shared';
 import { errorMessage } from '../../pages/fork3/format';
 
 /**
- * Bark 配置入口（fork33，设置首屏）：服务器地址 + 设备密钥 + 测试按钮。
- * 密钥保存后不回显（框里永远空白，留空保存 = 沿用已保存的密钥），后端写 .env。
+ * Bark 配置入口（fork34，设置→通知渠道内）：服务器地址 + 设备密钥。
+ * 密钥保存后不回显（框里永远空白，留空保存 = 沿用已保存的密钥），后端存数据库。
  */
 export const BarkConfig: React.FC = () => {
   const [status, setStatus] = useState<Fork3BarkConfig | null>(null);
@@ -15,7 +15,7 @@ export const BarkConfig: React.FC = () => {
   const [deviceKey, setDeviceKey] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'save' | 'test' | null>(null);
+  const [busy, setBusy] = useState<'save' | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -42,7 +42,7 @@ export const BarkConfig: React.FC = () => {
       setStatus(cfg);
       setServerUrl(cfg.server_url ?? '');
       setDeviceKey('');
-      setNotice('已保存，立刻生效。点「发送测试」确认手机能收到。');
+      setNotice('已保存，立刻生效。下次到价或公告时就会推到手机。');
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -50,21 +50,6 @@ export const BarkConfig: React.FC = () => {
     }
   };
 
-  const test = async () => {
-    if (busy) return;
-    setBusy('test');
-    setError(null);
-    setNotice(null);
-    try {
-      const result = (await fork3Api.testNotifyChannel('bark')) as { ok?: boolean; message?: string; error?: string };
-      if (result?.ok) setNotice(result.message ?? '测试通知已发送，请看手机有没有收到。');
-      else setError(result?.error ?? '测试没发出去，请检查服务器地址和设备密钥。');
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(null);
-    }
-  };
 
   return (
     <SectionCard
@@ -98,13 +83,10 @@ export const BarkConfig: React.FC = () => {
             <Button size="sm" disabled={busy !== null || !serverUrl.trim()} onClick={() => void save()}>
               {busy === 'save' ? '保存中…' : '保存 Bark 配置'}
             </Button>
-            <Button variant="secondary" size="sm" disabled={busy !== null || !status?.configured} onClick={() => void test()}>
-              {busy === 'test' ? '发送中…' : '发送测试'}
-            </Button>
           </div>
           {!status?.configured ? (
             <p className="text-xs text-secondary-text">
-              还没配置好之前，告警不会推到手机（不会假装已生效）。填好保存后先发一条测试确认。
+              还没配置好之前，告警不会推到手机（不会假装已生效）。填好保存后，下次触发点到价就会推送。
             </p>
           ) : null}
         </div>

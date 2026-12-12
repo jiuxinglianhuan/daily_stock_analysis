@@ -1,39 +1,56 @@
 # -*- coding: utf-8 -*-
-"""fork33 Bark 配置：设置页填服务器地址 + 设备密钥，后端写入 .env。
+"""fork34 Bark 配置：存数据库 fork3_settings（key=bark_config），不再写 .env。
 
-密钥只写不读：读取接口只回「是否已配置 / 服务器地址」，永不回显密钥明文，
-也不进仓库（.env 本就在 .gitignore）。保存后同步 os.environ，
-测试推送立刻生效，不用重启。
+fork33 写 .env 在群晖上因 ACL 只读失败；改存 DB 后网页保存即时生效、
+重启不丢。读取优先级：DB > 环境变量（旧 .env 里的 BARK_URL/BARK_KEY
+仍作兜底，DB 保存后以 DB 为准）。密钥只写不读：状态接口只回
+「是否已配置 / 服务器地址」，永不回显密钥明文。
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import os
-import re
 import urllib.parse
-from pathlib import Path
+from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
 
-_KEYS = ("BARK_URL", "BARK_KEY")
+_SETTINGS_KEY = "bark_config"
 
 
-def env_path() -> Path:
-    env_file = os.getenv("ENV_FILE")
-    if env_file:
-        return Path(env_file)
-    return Path(__file__).resolve().parents[2] / ".env"
+def _stored() -> dict:
+    try:
+        from src.fork3.db import connect
+
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT value FROM fork3_settings WHERE key=?", (_SETTINGS_KEY,)).fetchone()
+        if row:
+            parsed = json.loads(row["value"] or "{}")
+            if isinstance(parsed, dict):
+                return parsed
+    except Exception as exc:  # noqa: BLE001 - DB 读失败回退环境变量，不阻断推送
+        logger.warning("[fork3] failed to read Bark config from DB: %s", exc)
+    return {}
+
+
+def get_bark_credentials() -> tuple[str, str]:
+    """返回 (server_url, device_key)：DB 优先，环境变量兜底。"""
+    stored = _stored()
+    url = str(stored.get("server_url") or "").strip() or (os.getenv("BARK_URL") or "").strip()
+    key = str(stored.get("device_key") or "").strip() or (os.getenv("BARK_KEY") or "").strip()
+    return url.rstrip("/"), key
 
 
 def bark_config_status() -> dict:
     """只回状态与服务器地址，密钥永不回显。"""
-    url = (os.getenv("BARK_URL") or "").strip()
-    key_set = bool((os.getenv("BARK_KEY") or "").strip())
+    url, key = get_bark_credentials()
     return {
-        "configured": bool(url and key_set),
+        "configured": bool(url and key),
         "server_url": url,
-        "key_set": key_set,
+        "key_set": bool(key),
     }
 
 
@@ -63,44 +80,24 @@ def _validate_key(raw: str) -> str:
     return key
 
 
-def _write_env(values: dict[str, str]) -> None:
-    path = env_path()
-    lines: list[str] = []
-    if path.exists():
-        lines = path.read_text(encoding="utf-8").splitlines()
-    remaining = dict(values)
-    out: list[str] = []
-    for line in lines:
-        match = re.match(r"^\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=", line)
-        if match and match.group(1) in remaining:
-            key = match.group(1)
-            out.append(f"{key}={remaining.pop(key)}")
-        else:
-            out.append(line)
-    for key in _KEYS:
-        if key in remaining:
-            out.append(f"{key}={remaining.pop(key)}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text("\n".join(out) + "\n", encoding="utf-8")
-    try:
-        os.chmod(tmp, 0o600)
-    except OSError:
-        pass
-    tmp.replace(path)
-
-
 def save_bark_config(server_url: str, device_key: str = "") -> dict:
-    """保存 Bark 配置。device_key 留空表示沿用已保存的密钥（不回显、不用重填）。"""
+    """保存 Bark 配置到数据库。device_key 留空沿用已保存的密钥。"""
     url = _validate_server_url(server_url)
     key = _validate_key(device_key)
     if not key:
-        key = (os.getenv("BARK_KEY") or "").strip()
+        _, key = get_bark_credentials()
     if not key:
         raise ValueError("请填写设备密钥：在 Bark App 里点服务器地址下方那串字符即可复制")
-    _write_env({"BARK_URL": url, "BARK_KEY": key})
+    from src.fork3.db import connect
+
+    payload = json.dumps({"server_url": url, "device_key": key}, ensure_ascii=False)
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO fork3_settings(key, value, updated_at) VALUES(?,?,?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+            (_SETTINGS_KEY, payload, datetime.now(timezone.utc).isoformat()))
     os.environ["BARK_URL"] = url
     os.environ["BARK_KEY"] = key
-    logger.info("[fork3] Bark config saved (server=%s, key updated=%s)",
+    logger.info("[fork3] Bark config saved to DB (server=%s, key updated=%s)",
                 url, bool(str(device_key or "").strip()))
     return bark_config_status()

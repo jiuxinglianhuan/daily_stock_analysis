@@ -346,6 +346,165 @@ def sim_trade_create(*, account: str, side: str, code: str, name: str = "",
     return {"ok": True, "error": None, "retryable": False, "result": payload}
 
 
+def _request(method: str, path: str, body: dict | None = None, timeout: float = 10):
+    """通用账本请求（fork34 设置/账户 CRUD 直通）。返回解析后的 JSON。"""
+    base = (os.getenv("SIM_LEDGER_BASE_URL") or "").strip().rstrip("/")
+    if not base:
+        return None
+    headers = {"User-Agent": "DSA-fork3", "Accept": "application/json"}
+    api_key = (os.getenv("SIM_LEDGER_API_KEY") or "").strip()
+    if api_key:
+        headers["X-API-Key"] = api_key
+        headers["Authorization"] = f"Bearer {api_key}"
+    data = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(base + path, headers=headers, method=method, data=data)
+    with _direct_opener.open(req, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8", errors="ignore")
+        return json.loads(raw) if raw.strip() else {}
+
+
+def _proxy_result(fn, empty: dict) -> dict:
+    unconfigured = _ledger_unconfigured()
+    if unconfigured:
+        return {**empty, **unconfigured, "ok": False}
+    try:
+        payload = fn()
+        if isinstance(payload, dict):
+            return {**payload, "error": payload.get("error"), "retryable": False}
+        return {"data": payload, "error": None, "retryable": False}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[fork3] sim ledger passthrough failed: %s", exc)
+        return {**empty, "error": _error_message(exc), "retryable": True, "ok": False}
+
+
+def sim_settings_get() -> dict:
+    return _proxy_result(lambda: _request("GET", "/api/settings"), {"settings": None})
+
+
+def sim_settings_save(updates: dict) -> dict:
+    result = _proxy_result(lambda: _request("POST", "/api/settings", updates or {}), {})
+    if not result.get("error"):
+        _cache.update(at=0.0, data=None)
+    return result
+
+
+def sim_fee_rate_add(body: dict) -> dict:
+    return _proxy_result(lambda: _request("POST", "/api/fee-rates", body or {}), {})
+
+
+def sim_fee_rate_activate(rate_id: int) -> dict:
+    return _proxy_result(lambda: _request("POST", f"/api/fee-rates/{int(rate_id)}/activate", {}), {})
+
+
+def sim_fee_rate_delete(rate_id: int) -> dict:
+    return _proxy_result(lambda: _request("DELETE", f"/api/fee-rates/{int(rate_id)}"), {})
+
+
+def sim_password_save(password: str) -> dict:
+    return _proxy_result(
+        lambda: _request("POST", "/api/settings/password", {"password": password or ""}), {})
+
+
+def sim_api_keys_list() -> dict:
+    return _proxy_result(lambda: _request("GET", "/api/api-keys"), {"keys": []})
+
+
+def sim_api_key_create(name: str) -> dict:
+    return _proxy_result(lambda: _request("POST", "/api/api-keys", {"name": name or "未命名"}), {})
+
+
+def sim_api_key_revoke(key_id: int) -> dict:
+    return _proxy_result(lambda: _request("DELETE", f"/api/api-keys/{int(key_id)}"), {})
+
+
+def sim_account_create(body: dict) -> dict:
+    result = _proxy_result(lambda: _request("POST", "/api/accounts", body or {}), {})
+    if not result.get("error"):
+        _cache.update(at=0.0, data=None)
+    return result
+
+
+def sim_account_delete(name: str) -> dict:
+    from urllib.parse import quote
+
+    result = _proxy_result(lambda: _request("DELETE", "/api/accounts/" + quote(name, safe="")), {})
+    if not result.get("error"):
+        _cache.update(at=0.0, data=None)
+    return result
+
+
+def sim_account_update(name: str, body: dict) -> dict:
+    from urllib.parse import quote
+
+    result = _proxy_result(
+        lambda: _request("PUT", "/api/accounts/" + quote(name, safe=""), body or {}), {})
+    if not result.get("error"):
+        _cache.update(at=0.0, data=None)
+    return result
+
+
+def sim_trade_delete(trade_id: int) -> dict:
+    result = _proxy_result(lambda: _request("DELETE", f"/api/trades/{int(trade_id)}"), {})
+    if not result.get("error"):
+        _cache.update(at=0.0, data=None)
+    return result
+
+
+def sim_trade_update(trade_id: int, body: dict) -> dict:
+    result = _proxy_result(lambda: _request("PUT", f"/api/trades/{int(trade_id)}", body or {}), {})
+    if not result.get("error"):
+        _cache.update(at=0.0, data=None)
+    return result
+
+
+def sim_watch_delete(item_id: int) -> dict:
+    return _proxy_result(lambda: _request("DELETE", f"/api/watchlist/{int(item_id)}"), {})
+
+
+def sim_kline(code: str) -> dict:
+    from urllib.parse import urlencode
+
+    return _proxy_result(lambda: _request("GET", "/api/kline?" + urlencode({"code": code})),
+                         {"kline": []})
+
+
+def sim_minute(code: str) -> dict:
+    from urllib.parse import urlencode
+
+    return _proxy_result(lambda: _request("GET", "/api/minute?" + urlencode({"code": code})),
+                         {"minute": []})
+
+
+def sim_quote(codes: str) -> dict:
+    from urllib.parse import urlencode
+
+    return _proxy_result(lambda: _request("GET", "/api/quote?" + urlencode({"codes": codes})), {})
+
+
+def sim_download(path: str) -> tuple[bytes, str, str]:
+    """备份/CSV 下载代理：返回 (bytes, content_type, filename)。"""
+    base = (os.getenv("SIM_LEDGER_BASE_URL") or "").strip().rstrip("/")
+    if not base:
+        raise RuntimeError("账本未配置")
+    headers = {"User-Agent": "DSA-fork3"}
+    api_key = (os.getenv("SIM_LEDGER_API_KEY") or "").strip()
+    if api_key:
+        headers["X-API-Key"] = api_key
+        headers["Authorization"] = f"Bearer {api_key}"
+    req = urllib.request.Request(base + path, headers=headers)
+    with _direct_opener.open(req, timeout=20) as resp:
+        data = resp.read()
+        ctype = resp.headers.get_content_type() or "application/octet-stream"
+        disposition = resp.headers.get("Content-Disposition") or ""
+    filename = "ledger-backup.db" if "backup" in path else "trades.csv"
+    if "filename=" in disposition:
+        filename = disposition.split("filename=", 1)[1].strip().strip('"') or filename
+    return data, ctype, filename
+
+
 def sim_methods() -> dict:
     """方法信号由 Muse 每日 feed 推送（type=method_signals），DSA 只展示。"""
     from src.fork3.db import connect

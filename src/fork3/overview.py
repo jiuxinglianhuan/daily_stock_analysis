@@ -170,7 +170,17 @@ def build_overview(day: Optional[str] = None) -> dict:
                 name_by_code[code] = _stock_name(conn, code)
     for a in announcements:
         a["name"] = name_by_code.get(a.get("code") or "")
+    # fork34：同行对比只对比真实持仓股（自选股不混进来），范围在前端标明。
+    holding_codes = [h["code"] for h in holdings_info["holdings"] if h.get("shares")]
+    try:
+        from src.fork3.intraday import latest_intraday_notes
+
+        intraday_notes = latest_intraday_notes(limit=5)
+    except Exception:
+        intraday_notes = []
     return {
+        "intraday_notes": intraday_notes,
+        "intraday_note": intraday_notes[0] if intraday_notes else None,
         "date": day,
         "reports_summary": reports_summary(day),
         "watchlist": watchlist,
@@ -182,6 +192,6 @@ def build_overview(day: Optional[str] = None) -> dict:
         "completeness": completeness_for_date(day),
         "announcements": announcements,
         "commodities": commodity_overview(),
-        "peers": peers_overview(codes),
+        "peers": peers_overview(holding_codes),
         "newsnow": newsnow_status(),
     }

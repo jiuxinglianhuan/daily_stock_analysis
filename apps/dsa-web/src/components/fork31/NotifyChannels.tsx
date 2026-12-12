@@ -2,6 +2,7 @@ import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { fork3Api } from '../../api/fork3';
 import { Badge, Button } from '../common';
+import { BarkConfig } from './BarkConfig';
 
 /**
  * 告警通知渠道选择（fork3.1）：Bark / 邮件 / PushPlus 多选 + 逐个测试。
@@ -94,7 +95,6 @@ export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = fals
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [testing, setTesting] = useState<NotifyChannelId | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -154,19 +154,6 @@ export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = fals
     }
   };
 
-  const test = async (id: NotifyChannelId, label: string) => {
-    setTesting(id);
-    setMessage(null);
-    if (!loaded || state[id].configured !== true) return;
-    try {
-      await fork3Api.testNotifyChannel(id);
-      setMessage(`已向「${label}」发了一条测试消息，请看手机/邮箱有没有收到。没收到说明这个渠道还没配置好。`);
-    } catch {
-      setMessage(`「${label}」测试没发出去：这个渠道可能还没配置好，或网络暂时不通。`);
-    } finally {
-      setTesting(null);
-    }
-  };
 
   return (
     <section className="rounded-2xl border border-border/70 bg-card/80 p-4" aria-label="告警通知渠道">
@@ -174,7 +161,7 @@ export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = fals
         <div>
           <h2 className="text-base font-semibold text-foreground">告警发到哪</h2>
           <p className="mt-0.5 text-xs leading-5 text-secondary-text">
-            勾选后，价格告警、公告提醒会发到这些地方。可以多选；不勾就不会推送（页面里仍能看到记录）。还没配置好的渠道不能勾选，勾了也不会生效。
+            触发点到价、公告提醒、系统告警都会发到这里勾选的渠道。可以多选；不勾就不会推送（告警页里仍能看到记录）。还没配置好的渠道不能勾选，勾了也不会生效。
           </p>
         </div>
         <Button size="sm" variant="secondary" onClick={() => void load()} disabled={loading}>
@@ -213,14 +200,6 @@ export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = fals
               {loaded && configured ? <Badge variant="success" className="whitespace-nowrap">已配置</Badge> : null}
               {loaded && state[id].configured === false ? <Badge variant="warning" className="whitespace-nowrap">还没配置</Badge> : null}
               {loaded && state[id].configured === null ? <Badge variant="warning" className="whitespace-nowrap">配置状态未知</Badge> : null}
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={!usable || testing !== null}
-                onClick={() => void test(id, label)}
-              >
-                {testing === id ? '发送中…' : '发测试消息'}
-              </Button>
             </div>
             {loaded && !configured ? (
               <p className="mt-2 text-xs leading-5 text-warning" role="note">
@@ -232,6 +211,10 @@ export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = fals
           </div>
           );
         })}
+      </div>
+
+      <div className="mt-4">
+        <BarkConfig />
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-3">

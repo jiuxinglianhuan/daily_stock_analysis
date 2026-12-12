@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UiLanguageProvider } from '../../../contexts/UiLanguageContext';
@@ -18,6 +18,9 @@ const api = vi.hoisted(() => ({
 
 vi.mock('../../../api/fork3', () => ({ fork3Api: api }));
 vi.mock('../../DecisionSignalsPage', () => ({ default: () => <div>信号池</div> }));
+vi.mock('../../../api/decisionSignals', () => ({
+  decisionSignalsApi: { getLatest: vi.fn().mockResolvedValue({ items: [] }) },
+}));
 
 function wrap(node: React.ReactNode) {
   return render(
@@ -51,7 +54,7 @@ describe('fork33 线3', () => {
     expect(searchStocks('中钨', index)[0]?.displayCode).toBe('000657');
   });
 
-  it('AI compare shows scoreboard, latest five and per-stock fold', async () => {
+  it('AI compare selects one stock and compares same stock side by side', async () => {
     const rows = Array.from({ length: 7 }, (_, i) => ({
       date: `2026-12-${String(11 - i).padStart(2, '0')}`,
       code: i % 2 ? '000002' : '000001',
@@ -74,27 +77,30 @@ describe('fork33 线3', () => {
       },
     });
     wrap(<AiComparePage />);
-    expect(await screen.findByText('DSA 记分牌')).toBeInTheDocument();
-    expect(screen.getByText((_, el) => el?.tagName === 'P' && /对了\s*4\s*次 · 错了\s*3\s*次/.test(el.textContent ?? ''))).toBeInTheDocument();
-    expect(screen.getByText((_, el) => el?.tagName === 'P' && /对了\s*6\s*次 · 错了\s*1\s*次/.test(el.textContent ?? ''))).toBeInTheDocument();
-    expect(screen.getByText('最近五条')).toBeInTheDocument();
-    expect(screen.getByText('按股票看全部记录')).toBeInTheDocument();
+    expect(await screen.findByText('记分牌')).toBeInTheDocument();
+    expect(screen.getByText(/样本 7 次 · 对了 4 次 · 错了 3 次/)).toBeInTheDocument();
+    expect(screen.getByText(/样本 7 次 · 对了 6 次 · 错了 1 次/)).toBeInTheDocument();
+    // 左侧股票列表 + 右侧同股对照
+    expect(screen.getByText('选一只股')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /同股对照/ })).toBeInTheDocument();
+    expect(screen.getByText('DSA 判断')).toBeInTheDocument();
+    expect(screen.getByText('Muse 判断')).toBeInTheDocument();
+    // 点另一只，右侧跟着换成那只
+    fireEvent.click(screen.getByRole('button', { name: /示例乙/ }));
+    expect(await screen.findByRole('heading', { name: /示例乙.*同股对照/ })).toBeInTheDocument();
     // 明细人话：不露 JSON 方括号
     expect(screen.queryByText(/\[.观望.\]/)).not.toBeInTheDocument();
     expect(screen.getAllByText(/观望/).length).toBeGreaterThan(0);
   });
 
-  it('Bark config never echoes the saved key and can test', async () => {
+  it('Bark config never echoes the saved key and has no test button', async () => {
     api.getBarkConfig.mockResolvedValue({ configured: true, server_url: 'https://api.day.app', key_set: true });
-    api.testNotifyChannel.mockResolvedValue({ ok: true, message: 'Bark 测试通知已发送' });
     wrap(<BarkConfig />);
     expect(await screen.findByText('已配置')).toBeInTheDocument();
     const keyInput = screen.getByLabelText('设备密钥') as HTMLInputElement;
     expect(keyInput.value).toBe('');
     expect(keyInput.placeholder).toContain('不显示');
-    fireEvent.click(screen.getByRole('button', { name: '发送测试' }));
-    await waitFor(() => expect(api.testNotifyChannel).toHaveBeenCalledWith('bark'));
-    expect(await screen.findByText('Bark 测试通知已发送')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '发送测试' })).not.toBeInTheDocument();
   });
 
   it('manual covers pages, terms, daily routine and Bark steps', () => {

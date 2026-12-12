@@ -6,6 +6,7 @@ import { createApiError, createParsedApiError } from '../../api/error';
 import { UiLanguageProvider } from '../../contexts/UiLanguageContext';
 import type { DecisionSignalItem } from '../../types/decisionSignals';
 import { UI_LANGUAGE_STORAGE_KEY } from '../../utils/uiLanguage';
+import { MemoryRouter } from 'react-router-dom';
 import PortfolioPage from '../PortfolioPage';
 
 const {
@@ -355,7 +356,7 @@ describe('PortfolioPage FX refresh', () => {
     window.localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'en');
     render(
       <UiLanguageProvider>
-        <PortfolioPage />
+        <MemoryRouter><PortfolioPage /></MemoryRouter>
       </UiLanguageProvider>,
     );
   }
@@ -367,7 +368,8 @@ describe('PortfolioPage FX refresh', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New account' }));
     fireEvent.change(screen.getByPlaceholderText('Account name (required)'), { target: { value: 'CMC' } });
     fireEvent.change(screen.getByDisplayValue('Market: A-shares (cn)'), { target: { value: 'au' } });
-    expect(screen.getByPlaceholderText('Base currency (e.g. AUD/USD/CNY)')).toHaveValue('AUD');
+    // fork34：币种不让填，跟市场自动（au → AUD）
+    expect(screen.queryByPlaceholderText('Base currency (e.g. AUD/USD/CNY)')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
     await waitFor(() => expect(createAccount).toHaveBeenCalledWith(
@@ -376,7 +378,7 @@ describe('PortfolioPage FX refresh', () => {
   });
 
   it('uses fast portfolio valuation for page snapshot and risk loads', async () => {
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
 
@@ -442,7 +444,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
 
@@ -483,7 +485,7 @@ describe('PortfolioPage FX refresh', () => {
       ),
     );
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
 
@@ -527,7 +529,7 @@ describe('PortfolioPage FX refresh', () => {
       decisionSignalRisk: {} as never,
     });
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
 
@@ -549,7 +551,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     const drawdownFlag = screen.getByText('从高点跌了多少').closest('div.rounded-xl');
@@ -569,7 +571,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     const drawdownFlag = screen.getByText('从高点跌了多少').closest('div.rounded-xl');
@@ -589,7 +591,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     const drawdownFlag = screen.getByText('从高点跌了多少').closest('div.rounded-xl');
@@ -617,7 +619,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     for (const label of ['最大一只股票占比', '最大一个行业占比']) {
@@ -707,7 +709,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     for (const label of ['最大一只股票占比', '最大一个行业占比']) {
@@ -757,7 +759,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     const flag = screen.getAllByText('仓位提示').map((el) => el.closest('div.rounded-xl')).find(Boolean);
@@ -786,7 +788,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     const concentrationFlag = screen.getAllByText('仓位提示').map((el) => el.closest('div.rounded-xl')).find(Boolean);
@@ -799,7 +801,7 @@ describe('PortfolioPage FX refresh', () => {
   it('marks price quality unavailable when the portfolio snapshot fails', async () => {
     getSnapshot.mockRejectedValueOnce(new Error('snapshot unavailable'));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await screen.findByText('snapshot unavailable');
     const priceFlag = (await screen.findByText('价格更新到哪天')).closest('div.rounded-xl');
@@ -852,7 +854,7 @@ describe('PortfolioPage FX refresh', () => {
       } as never,
     });
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
 
@@ -914,7 +916,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
 
@@ -959,7 +961,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
 
@@ -992,7 +994,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
     await waitForInitialLoad();
     const flag = screen.getByText('最大一个行业占比').closest('div.rounded-xl');
     expect(within(flag as HTMLElement).queryByText('--')).not.toBeInTheDocument();
@@ -1014,7 +1016,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     const sectorFlag = screen.getByText('最大一个行业占比').closest('div.rounded-xl');
@@ -1036,7 +1038,7 @@ describe('PortfolioPage FX refresh', () => {
       } as never,
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     const sectorFlag = screen.getByText('最大一个行业占比').closest('div.rounded-xl');
@@ -1064,7 +1066,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     const sectorFlag = screen.getByText('最大一个行业占比').closest('div.rounded-xl');
@@ -1092,7 +1094,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     const sectorFlag = screen.getByText('最大一个行业占比').closest('div.rounded-xl');
@@ -1114,7 +1116,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     const sectorFlag = screen.getByText('最大一个行业占比').closest('div.rounded-xl');
@@ -1134,7 +1136,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     const concentrationFlag = screen.getByText('最大一只股票占比').closest('div.rounded-xl');
@@ -1160,7 +1162,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     const concentrationFlag = screen.getByText('最大一只股票占比').closest('div.rounded-xl');
@@ -1191,7 +1193,7 @@ describe('PortfolioPage FX refresh', () => {
         coverage: { classifiedCount: 2, unclassifiedCount: 0, failedCount: 0 }, errors: [],
       },
     }));
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
     await waitForInitialLoad();
     const sectorFlag = screen.getByText('最大一个行业占比').closest('div.rounded-xl');
     expect(within(sectorFlag as HTMLElement).queryByText('--')).not.toBeInTheDocument();
@@ -1218,7 +1220,7 @@ describe('PortfolioPage FX refresh', () => {
         coverage: { classifiedCount: 2, unclassifiedCount: 0, failedCount: 0 }, errors: [],
       } } : {}),
     }));
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
     await waitForInitialLoad();
     const flag = screen.getByText(kind === 'sector' ? '最大一个行业占比' : '最大一只股票占比').closest('div.rounded-xl');
     expect(within(flag as HTMLElement).getByText('100.00%')).toBeInTheDocument();
@@ -1246,7 +1248,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     const stopLossFlag = screen.getByText('止损提醒').closest('div.rounded-xl');
@@ -1271,7 +1273,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
     const sectorFlag = screen.getByText('最大一个行业占比').closest('div.rounded-xl');
@@ -1308,7 +1310,7 @@ describe('PortfolioPage FX refresh', () => {
       ],
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
 
@@ -1337,7 +1339,7 @@ describe('PortfolioPage FX refresh', () => {
       ],
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
 
@@ -1354,7 +1356,7 @@ describe('PortfolioPage FX refresh', () => {
       limitations: ['realtime_quote_best_effort', 'fx_and_cost_basis_partial'],
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
 
@@ -1402,7 +1404,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
 
@@ -1452,7 +1454,7 @@ describe('PortfolioPage FX refresh', () => {
       },
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
 
@@ -1470,7 +1472,7 @@ describe('PortfolioPage FX refresh', () => {
       { symbol: 'AAPL', market: 'us', currency: 'USD', quantity: 5, avgCost: 100, totalCost: 500, lastPrice: 0, marketValueBase: 0, unrealizedPnlBase: 0, unrealizedPnlPct: null, valuationCurrency: 'USD', priceSource: 'missing', priceDate: null, priceStale: true, priceAvailable: false },
     ] }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
 
@@ -1523,7 +1525,7 @@ describe('PortfolioPage FX refresh', () => {
     });
     getLatestDecisionSignals.mockResolvedValueOnce({ items: [latestSignal], total: 1, page: 1, pageSize: 1 });
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     expect(await screen.findByText('600519')).toBeInTheDocument();
     expect(await screen.findByText('分页后的风险摘要')).toBeInTheDocument();
@@ -1551,7 +1553,7 @@ describe('PortfolioPage FX refresh', () => {
         pageSize: 1,
       });
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     expect(await screen.findByText('旧 AI 风险')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '刷新数据' }));
@@ -1582,7 +1584,7 @@ describe('PortfolioPage FX refresh', () => {
       pageSize: 1,
     });
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     expect(await screen.findByText('账号信号')).toBeInTheDocument();
     const signalCallsBeforeSwitch = getLatestDecisionSignals.mock.calls.length;
@@ -1647,7 +1649,7 @@ describe('PortfolioPage FX refresh', () => {
         pageSize: 1,
       });
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     expect(await screen.findByText('600519')).toBeInTheDocument();
 
@@ -1697,7 +1699,7 @@ describe('PortfolioPage FX refresh', () => {
       return { items: [], total: 0, page: 1, pageSize: 1 };
     });
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     expect(await screen.findAllByText('A 股风险')).toHaveLength(2);
     expect(screen.getByText('港股风险')).toBeInTheDocument();
@@ -1727,7 +1729,7 @@ describe('PortfolioPage FX refresh', () => {
       })
       .mockRejectedValueOnce(new Error('latest AAPL failed'));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     expect(await screen.findByText('已加载风险')).toBeInTheDocument();
     expect(await screen.findByText('AI 建议降级')).toBeInTheDocument();
@@ -1746,7 +1748,7 @@ describe('PortfolioPage FX refresh', () => {
       pageSize: 1,
     });
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     expect(await screen.findAllByText('唯一 latest 风险')).toHaveLength(2);
     expect(getLatestDecisionSignals).toHaveBeenCalledTimes(1);
@@ -1772,7 +1774,7 @@ describe('PortfolioPage FX refresh', () => {
       return { items: [], total: 0, page: 1, pageSize: 1 };
     });
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     expect(await screen.findByText('AAPL0')).toBeInTheDocument();
     await waitFor(() => expect(getLatestDecisionSignals).toHaveBeenCalledTimes(10));
@@ -1785,7 +1787,7 @@ describe('PortfolioPage FX refresh', () => {
       { symbol: 'HK00700', market: 'hk', currency: 'HKD', quantity: 10, avgCost: 400, totalCost: 4000, lastPrice: 420, marketValueBase: 4200, unrealizedPnlBase: 200, unrealizedPnlPct: 5, valuationCurrency: 'HKD', priceSource: 'history_close', priceDate: '2026-03-18', priceStale: true, priceAvailable: true },
     ] }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
 
@@ -1800,7 +1802,7 @@ describe('PortfolioPage FX refresh', () => {
         force: false,
       });
     });
-    expect(await screen.findByText('已提交 HK00700 分析任务：task-portfolio-1')).toBeInTheDocument();
+    expect(await screen.findByText('已提交 HK00700 分析，进度看下方进度条，完成后可直接看报告。')).toBeInTheDocument();
   });
 
 
@@ -1815,7 +1817,7 @@ describe('PortfolioPage FX refresh', () => {
       .mockResolvedValueOnce(makeAccounts([{ id: 1, name: 'Main' }, { id: 2, name: 'Alt' }]))
       .mockResolvedValueOnce(makeAccounts([{ id: 2, name: 'Alt' }]));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
 
     await waitForInitialLoad();
 
@@ -1857,7 +1859,7 @@ describe('PortfolioPage FX refresh', () => {
       return makeSnapshot({ accountId: 1, accountCount: 2, fxStale: false });
     });
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
     await waitForInitialLoad();
 
     const accountSelect = screen.getAllByRole('combobox')[0];
@@ -1892,7 +1894,7 @@ describe('PortfolioPage FX refresh', () => {
       pageSize: number;
     }>();
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
     await waitForInitialLoad();
 
     listTrades.mockReturnValueOnce(pendingTrades.promise);
@@ -1959,7 +1961,7 @@ describe('PortfolioPage FX refresh', () => {
       ],
     });
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
     await waitForInitialLoad();
     await screen.findByRole('option', { name: 'citic（中信）' });
 
@@ -1991,7 +1993,7 @@ describe('PortfolioPage FX refresh', () => {
 
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const { unmount } = render(<PortfolioPage />);
+      const { unmount } = render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
       await waitForInitialLoad();
 
       const accountSelect = screen.getAllByRole('combobox')[0];
@@ -2052,7 +2054,7 @@ describe('PortfolioPage FX refresh', () => {
       accountId === 1 ? pendingCommitA.promise : pendingCommitB.promise
     ));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
     await waitForInitialLoad();
 
     const accountSelect = screen.getAllByRole('combobox')[0];
@@ -2205,7 +2207,7 @@ describe('PortfolioPage FX refresh', () => {
       return { items: [], total: 0, page: 1, pageSize: 20 };
     });
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
     await waitForInitialLoad();
 
     const accountSelect = screen.getAllByRole('combobox')[0];
@@ -2251,7 +2253,7 @@ describe('PortfolioPage FX refresh', () => {
       positions: [makePosition({ symbol: '000657', name: '中钨高新' })],
     }));
 
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
     await waitForInitialLoad();
 
     // 持仓表显示中文名，不再是「名称未提供」
@@ -2292,7 +2294,7 @@ describe('PortfolioPage FX refresh', () => {
   });
 
   it('fork33: 可用现金/去CNY/录入导入事件默认折叠/初载不闪0', async () => {
-    render(<PortfolioPage />);
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>);
     // 初载：汇总显示加载中，不闪 0.00
     expect(screen.getAllByText('加载中…').length).toBeGreaterThan(0);
     await waitForInitialLoad();

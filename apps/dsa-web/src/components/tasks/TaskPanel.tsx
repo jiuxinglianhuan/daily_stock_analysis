@@ -100,7 +100,12 @@ const TaskItem: React.FC<TaskItemProps> = ({ task, onOpenRunFlow }) => {
         </div>
       </div>
 
-      {localizedMessage ? (
+      {task.stageLabel ? (
+        <p className="min-w-0 truncate text-xs text-secondary-text">
+          <span className="font-medium text-foreground">{task.stageLabel}</span>
+          {localizedMessage ? ` · ${localizedMessage}` : ''}
+        </p>
+      ) : localizedMessage ? (
         <p className="min-w-0 truncate text-xs text-secondary-text">
           {localizedMessage}
         </p>

@@ -1180,6 +1180,16 @@ class DataCapabilityService:
         }
 
     def _alert_monitor_dataset(self) -> Dict[str, Any]:
+        # fork34：fork3 盯盘引擎（触发点轮询）运行中也算告警监控可用，
+        # 不再只看 agent_event_monitor，避免误报 alert_monitor_unavailable。
+        try:
+            from src.fork3.watch_engine import watch_status
+
+            ws = watch_status()
+            if ws.get("running") and ws.get("enabled"):
+                return self._local_dataset("alert.monitor", "alerts", enabled=True)
+        except Exception:
+            pass
         if not bool(getattr(self.config, "agent_event_monitor_enabled", False)):
             return self._local_dataset(
                 "alert.monitor",

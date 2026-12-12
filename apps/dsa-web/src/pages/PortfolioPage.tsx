@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
 import { Pie, PieChart, ResponsiveContainer, Tooltip, Legend, Cell } from 'recharts';
 import { decisionSignalsApi } from '../api/decisionSignals';
@@ -9,6 +10,8 @@ import type { ParsedApiError } from '../api/error';
 import { getParsedApiError } from '../api/error';
 import { ApiErrorAlert, Card, Badge, ConfirmDialog, EmptyState, InlineAlert, StatusDot } from '../components/common';
 import { StockSearchField } from '../components/fork31/StockSearchField';
+import { AnalysisProgress } from '../components/fork31/AnalysisProgress';
+import { LatestReports } from '../components/fork31/LatestReports';
 import { useUiLanguage } from '../contexts/UiLanguageContext';
 import { formatUiText } from '../i18n/uiText';
 import { PORTFOLIO_TEXT } from '../locales/featureText';
@@ -141,20 +144,32 @@ const FullSignalSummary: React.FC<{
     item.stopLoss != null ? `止损 ${item.stopLoss} 元` : null,
     item.targetPrice != null ? `目标 ${item.targetPrice} 元` : null,
   ].filter(Boolean);
+  const reasonSummary = lines.find(([, text]) => text)?.[1] ?? null;
   return (
-    <div className="min-w-[14rem] max-w-[26rem] text-left">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Badge variant="info">{actionLabel ?? 'AI 建议'}</Badge>
-        {item.stockName ? <span className="text-xs text-secondary">{item.stockName}</span> : null}
+    <details className="min-w-[12rem] max-w-[26rem] text-left">
+      <summary className="cursor-pointer">
+        <span className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="info">{actionLabel ?? 'AI 建议'}</Badge>
+          {item.stockName ? <span className="text-xs text-secondary">{item.stockName}</span> : null}
+          <span className="text-xs text-cyan">点开详情</span>
+        </span>
+        {priceBits.length ? <span className="mt-1 block text-xs leading-5 text-secondary">{priceBits.join(' · ')}</span> : null}
+        {reasonSummary ? (
+          <span className="mt-0.5 block text-xs leading-5 text-secondary">
+            {reasonSummary.length > 40 ? `${reasonSummary.slice(0, 40)}…` : reasonSummary}
+          </span>
+        ) : null}
+      </summary>
+      <div className="mt-1.5 border-t border-white/10 pt-1.5">
+        {lines.map(([label, text]) => (text ? (
+          <p key={label} className="mt-1 text-xs leading-5 text-secondary">
+            <span className="font-medium text-foreground">{label}：</span>
+            <span className="whitespace-pre-wrap break-words">{text}</span>
+          </p>
+        ) : null))}
+        {!lines.some(([, text]) => text) ? <p className="text-xs text-secondary">暂无详细理由。</p> : null}
       </div>
-      {priceBits.length ? <p className="mt-1 text-xs leading-5 text-secondary">{priceBits.join(' · ')}</p> : null}
-      {lines.map(([label, text]) => (text ? (
-        <p key={label} className="mt-1 text-xs leading-5 text-secondary">
-          <span className="font-medium text-foreground">{label}：</span>
-          <span className="whitespace-pre-wrap break-words">{text}</span>
-        </p>
-      ) : null))}
-    </div>
+    </details>
   );
 };
 
@@ -1397,13 +1412,13 @@ const PortfolioPage: React.FC = () => {
     setPositionAnalysisMessage(null);
     setError(null);
     try {
-      const task = await portfolioApi.analyzePosition(row.symbol, {
+      await portfolioApi.analyzePosition(row.symbol, {
         accountId: row.accountId,
         analysisPhase: 'auto',
         force: false,
       });
       if (!mountedRef.current) return;
-      setPositionAnalysisMessage(`已提交 ${row.symbol} 分析任务：${task.taskId}`);
+      setPositionAnalysisMessage(`已提交 ${row.symbol} 分析，进度看下方进度条，完成后可直接看报告。`);
     } catch (err) {
       if (!mountedRef.current) return;
       setError(getParsedApiError(err));
@@ -1858,10 +1873,17 @@ const PortfolioPage: React.FC = () => {
     }
   };
 
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const handleRefresh = async () => {
-    await Promise.all([loadAccounts(), loadSnapshotAndRisk(), loadEvents(), loadBrokers()]);
-    if (!mountedRef.current) return;
-    setPortfolioSignalsRefreshKey((current) => current + 1);
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await Promise.all([loadAccounts(), loadSnapshotAndRisk(), loadEvents(), loadBrokers()]);
+      if (!mountedRef.current) return;
+      setPortfolioSignalsRefreshKey((current) => current + 1);
+    } finally {
+      if (mountedRef.current) setIsRefreshing(false);
+    }
   };
 
   const decisionSignalRiskPreviewItems = (risk?.decisionSignalRisk?.items ?? []).slice(0, 3);
@@ -1889,7 +1911,9 @@ const PortfolioPage: React.FC = () => {
             {text.description}
           </p>
         </div>
-        {hasAccounts ? (
+        {isLoading && !hasAccounts ? (
+          <p className="text-sm text-secondary" role="status">正在加载账户…</p>
+        ) : hasAccounts ? (
           <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(320px,1fr)_260px_minmax(360px,auto)] items-end">
               <div>
@@ -1933,10 +1957,10 @@ const PortfolioPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void handleRefresh()}
-                  disabled={isLoading}
+                  disabled={isRefreshing}
                   className="btn-secondary min-w-0 whitespace-nowrap px-1 text-[13px] sm:px-3 sm:text-sm"
                 >
-                  {isLoading ? text.refreshing : text.refreshData}
+                  {isRefreshing ? text.refreshing : text.refreshData}
                 </button>
                 <button
                   type="button"
@@ -1981,7 +2005,13 @@ const PortfolioPage: React.FC = () => {
         />
       ) : null}
 
-      {(showCreateAccount || !hasAccounts) ? (
+      {/* 分析进度条（点「分析」后在这里看阶段；完成自动刷新并给「看报告」） */}
+      <AnalysisProgress onFinished={() => void refreshPortfolioDataRef.current()} />
+
+      {/* 持仓股最新报告入口 */}
+      <LatestReports codes={[...new Set(positionRows.map((row) => row.symbol))]} limit={5} />
+
+      {(showCreateAccount || (!hasAccounts && !isLoading)) ? (
         <Card padding="md">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-foreground">{text.createAccount}</h2>
@@ -2024,18 +2054,7 @@ const PortfolioPage: React.FC = () => {
               value={accountForm.name}
               onChange={(e) => setAccountForm((prev) => ({ ...prev, name: e.target.value }))}
             />
-            <input
-              className={PORTFOLIO_INPUT_CLASS}
-              placeholder={text.brokerPlaceholder}
-              value={accountForm.broker}
-              onChange={(e) => setAccountForm((prev) => ({ ...prev, broker: e.target.value }))}
-            />
-            <input
-              className={PORTFOLIO_INPUT_CLASS}
-              placeholder={language === 'zh' ? '基准币（人民币不用改）' : text.baseCurrencyPlaceholder}
-              value={accountForm.baseCurrency}
-              onChange={(e) => setAccountForm((prev) => ({ ...prev, baseCurrency: e.target.value.toUpperCase() }))}
-            />
+            {/* fork34：券商/币种不让用户填（A股人民币自动），删掉 Demo/CNY 字段 */}
             <select
               className={PORTFOLIO_SELECT_CLASS}
               value={accountForm.market}
@@ -2120,11 +2139,79 @@ const PortfolioPage: React.FC = () => {
 
                 {riskDashboardText.riskFlags}
               </div>
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {portfolioRiskFlags.map((flag) => (
-                  <PortfolioRiskFlagCard key={flag.key} flag={flag} text={riskDashboardText} />
-                ))}
-              </div>
+              {/* fork34：回撤/止损/AI提醒合并一行风险状态，有提醒可展开明细 */}
+              {(() => {
+                const alerts = portfolioRiskFlags.filter((f) => f.tone === 'warning' || f.tone === 'danger');
+                const line = portfolioRiskFlags.map((f) => `${f.label}：${f.value}`).join(' · ');
+                return (
+                  <div className="rounded-xl border border-border/50 bg-card/50 px-3 py-2.5">
+                    <p className={`text-sm leading-6 ${alerts.length ? 'font-medium text-warning' : 'text-secondary'}`}>
+                      风险状态：{alerts.length ? `有 ${alerts.length} 项要留意（${alerts.map((f) => f.label).join('、')}）` : '没事'} · {line}
+                    </p>
+                    <details className="mt-1">
+                      <summary className="flex min-h-10 cursor-pointer items-center text-sm text-cyan">展开明细</summary>
+                      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                        {portfolioRiskFlags.map((flag) => (
+                          <PortfolioRiskFlagCard key={flag.key} flag={flag} text={riskDashboardText} />
+                        ))}
+                      </div>
+                      <div className="mt-3 grid grid-cols-1 items-stretch gap-3 md:grid-cols-3">
+        <Card className="h-full" padding="md">
+          <h3 className="text-base font-semibold text-foreground mb-2">{language === 'zh' ? '回撤明细' : text.drawdownMonitor}</h3>
+          <div className="text-xs leading-5 text-secondary space-y-1">
+            <div>{language === 'zh' ? '最多跌过：' : `${text.maxDrawdown}: `}{riskAvailability.drawdown ? formatPct(risk?.drawdown?.maxDrawdownPct) : (language === 'zh' ? '暂无数据' : 'No data yet')}</div>
+            <div>{language === 'zh' ? '现在离高点：' : `${text.currentDrawdown}: `}{riskAvailability.drawdown ? formatPct(risk?.drawdown?.currentDrawdownPct) : (language === 'zh' ? '暂无数据' : 'No data yet')}</div>
+            <div>{language === 'zh'
+              ? `要不要留意：${riskAvailability.drawdown ? (risk?.drawdown?.alert ? '跌得有点多，请留意' : '不用紧张') : '暂无数据，判断不了'}`
+              : `${text.alert}: ${riskAvailability.drawdown ? (risk?.drawdown?.alert ? text.yes : text.no) : riskDashboardText.unavailable}`}</div>
+          </div>
+        </Card>
+        <Card className="h-full" padding="md">
+          <h3 className="text-base font-semibold text-foreground mb-2">{language === 'zh' ? '止损明细' : text.stopLossWarning}</h3>
+          <div className="text-xs leading-5 text-secondary space-y-1">
+            <div>{language === 'zh' ? '已跌破止损：' : `${text.triggeredCount}: `}{riskAvailability.stopLoss ? `${risk?.stopLoss?.triggeredCount ?? 0}${language === 'zh' ? ' 只' : ''}` : (language === 'zh' ? '暂无数据' : 'No data yet')}</div>
+            <div>{language === 'zh' ? '接近止损：' : `${text.nearCount}: `}{riskAvailability.stopLoss ? `${risk?.stopLoss?.nearCount ?? 0}${language === 'zh' ? ' 只' : ''}` : (language === 'zh' ? '暂无数据' : 'No data yet')}</div>
+            <div>{language === 'zh'
+              ? `要不要留意：${riskAvailability.stopLoss ? (risk?.stopLoss?.nearAlert ? '有股票接近止损，请留意' : '不用紧张') : '暂无数据，判断不了'}`
+              : `${text.alert}: ${riskAvailability.stopLoss ? (risk?.stopLoss?.nearAlert ? text.yes : text.no) : riskDashboardText.unavailable}`}</div>
+          </div>
+        </Card>
+        <Card className="h-full" padding="md">
+          <h3 className="text-base font-semibold text-foreground mb-2">{language === 'zh' ? 'AI 提醒明细' : text.aiRiskSignals}</h3>
+          <div className="text-xs leading-5 text-secondary space-y-1">
+            {!riskAvailability.decisionSignalRisk ? (
+              <div className="text-warning">{text.aiRiskUnavailable}</div>
+            ) : (
+              <>
+                <div>{language === 'zh' ? `提醒总数：${risk?.decisionSignalRisk?.total ?? 0} 条` : `${text.aiRiskTotal}: ${risk?.decisionSignalRisk?.total ?? 0}`}</div>
+                <div>
+                  {language === 'zh'
+                    ? `建议卖出 ${risk?.decisionSignalRisk?.actions?.sell ?? 0} 条 · 建议减仓 ${risk?.decisionSignalRisk?.actions?.reduce ?? 0} 条 · 提醒留意 ${risk?.decisionSignalRisk?.actions?.alert ?? 0} 条`
+                    : `${text.sellSignals}: ${risk?.decisionSignalRisk?.actions?.sell ?? 0} · ${text.reduceSignals}: ${risk?.decisionSignalRisk?.actions?.reduce ?? 0} · ${text.alertSignals}: ${risk?.decisionSignalRisk?.actions?.alert ?? 0}`}
+                </div>
+                {decisionSignalRiskPreviewItems.length > 0 ? (
+                  <div className="space-y-1 pt-1">
+                    {decisionSignalRiskPreviewItems.map((item) => (
+                      <div key={`${item.accountId ?? 'all'}-${item.market}-${item.symbol}-${item.signal.id ?? item.signal.action}`} className="break-words text-foreground">
+                        <span>{stockNameWithCode(positionRows.find((row) => row.symbol === item.symbol) ?? { symbol: item.symbol, name: item.signal.stockName ?? null })} · {formatDecisionSignalRiskAction(item.signal)}</span>
+                        {plainSignalText(item.signal.riskSummary) ? (
+                          <span className="block whitespace-pre-wrap text-secondary">{plainSignalText(item.signal.riskSummary)}</span>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div>{text.noAiRiskSignals}</div>
+                )}
+              </>
+            )}
+          </div>
+        </Card>
+                      </div>
+                    </details>
+                  </div>
+                );
+              })()}
             </div>
             <p className="mt-3 text-xs leading-5 text-secondary">
               说明：这里只看 A 股人民币，不看汇率、市场和币种分布。
@@ -2163,12 +2250,12 @@ const PortfolioPage: React.FC = () => {
           ) : (
             <>
             <p className="table-scroll-hint">表格可左右滑动查看 →</p>
-            <div className="table-scroll">
-              <table className="num w-full min-w-[1020px] text-sm">
+            <div className="table-scroll max-h-[32rem] overflow-y-auto">
+              <table className="num w-full min-w-[1020px] border-collapse text-sm">
                 <thead className="text-xs text-secondary">
                   <tr>
                     {['账户', '股票（中文名）', '股数', '成本价（元）', '现价（元）', '市值（元）', '盈亏（元）', '盈亏率', t('decisionSignals.portfolioColumn'), text.action].map((label) => (
-                      <th key={label} className="border-b border-border/50 px-2 py-2 text-center font-medium whitespace-nowrap">{label}</th>
+                      <th key={label} className="border border-border/40 px-2 py-2 text-center font-medium whitespace-nowrap">{label}</th>
                     ))}
                   </tr>
                 </thead>
@@ -2177,7 +2264,7 @@ const PortfolioPage: React.FC = () => {
                     const rowKey = `${row.accountId}-${row.symbol}-${row.market}`;
                     const analyzing = Boolean(analyzingPositionKeys[rowKey]);
                     const signal = signalByPositionKey.get(rowKey);
-                    const td = 'border-b border-border/30 px-2 py-2 text-center whitespace-nowrap align-top';
+                    const td = 'border border-border/30 px-2 py-2 text-center whitespace-nowrap align-top';
                     return (
                     <tr key={rowKey}>
                       <td className={`${td} text-secondary`}>{row.accountName}</td>
@@ -2204,7 +2291,7 @@ const PortfolioPage: React.FC = () => {
                       <td className={`${td} ${hasPositionPrice(row) && row.unrealizedPnlPct != null ? getPnlToneClass(row.unrealizedPnlPct) : 'text-secondary'}`}>
                         {row.unrealizedPnlPct == null ? '暂无数据' : formatSignedPct(row.unrealizedPnlPct)}
                       </td>
-                      <td className="border-b border-border/30 px-2 py-2 text-left align-top">
+                      <td className="border border-border/30 px-2 py-2 text-left align-top">
                         <FullSignalSummary
                           item={signal}
                           loading={portfolioSignalsLoading}
@@ -2212,14 +2299,22 @@ const PortfolioPage: React.FC = () => {
                         />
                       </td>
                       <td className={td}>
-                        <button
-                          type="button"
-                          onClick={() => void handleAnalyzePosition(row)}
-                          disabled={analyzing}
-                          className="btn-secondary min-h-10 px-3 text-xs disabled:cursor-wait disabled:opacity-60"
-                        >
-                          {analyzing ? text.submitting : text.analyze}
-                        </button>
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleAnalyzePosition(row)}
+                            disabled={analyzing}
+                            className="btn-secondary min-h-10 px-3 text-xs disabled:cursor-wait disabled:opacity-60"
+                          >
+                            {analyzing ? text.submitting : text.analyze}
+                          </button>
+                          <Link
+                            to={`/reports?code=${encodeURIComponent(row.symbol)}`}
+                            className="btn-secondary inline-flex min-h-10 items-center px-3 text-xs"
+                          >
+                            报告
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                     );
@@ -2278,59 +2373,6 @@ const PortfolioPage: React.FC = () => {
         />
       ) : null}
 
-      <section className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-3">
-        <Card className="h-full" padding="md">
-          <h3 className="text-base font-semibold text-foreground mb-2">{language === 'zh' ? '回撤明细' : text.drawdownMonitor}</h3>
-          <div className="text-xs leading-5 text-secondary space-y-1">
-            <div>{language === 'zh' ? '最多跌过：' : `${text.maxDrawdown}: `}{riskAvailability.drawdown ? formatPct(risk?.drawdown?.maxDrawdownPct) : (language === 'zh' ? '暂无数据' : 'No data yet')}</div>
-            <div>{language === 'zh' ? '现在离高点：' : `${text.currentDrawdown}: `}{riskAvailability.drawdown ? formatPct(risk?.drawdown?.currentDrawdownPct) : (language === 'zh' ? '暂无数据' : 'No data yet')}</div>
-            <div>{language === 'zh'
-              ? `要不要留意：${riskAvailability.drawdown ? (risk?.drawdown?.alert ? '跌得有点多，请留意' : '不用紧张') : '暂无数据，判断不了'}`
-              : `${text.alert}: ${riskAvailability.drawdown ? (risk?.drawdown?.alert ? text.yes : text.no) : riskDashboardText.unavailable}`}</div>
-          </div>
-        </Card>
-        <Card className="h-full" padding="md">
-          <h3 className="text-base font-semibold text-foreground mb-2">{language === 'zh' ? '止损明细' : text.stopLossWarning}</h3>
-          <div className="text-xs leading-5 text-secondary space-y-1">
-            <div>{language === 'zh' ? '已跌破止损：' : `${text.triggeredCount}: `}{riskAvailability.stopLoss ? `${risk?.stopLoss?.triggeredCount ?? 0}${language === 'zh' ? ' 只' : ''}` : (language === 'zh' ? '暂无数据' : 'No data yet')}</div>
-            <div>{language === 'zh' ? '接近止损：' : `${text.nearCount}: `}{riskAvailability.stopLoss ? `${risk?.stopLoss?.nearCount ?? 0}${language === 'zh' ? ' 只' : ''}` : (language === 'zh' ? '暂无数据' : 'No data yet')}</div>
-            <div>{language === 'zh'
-              ? `要不要留意：${riskAvailability.stopLoss ? (risk?.stopLoss?.nearAlert ? '有股票接近止损，请留意' : '不用紧张') : '暂无数据，判断不了'}`
-              : `${text.alert}: ${riskAvailability.stopLoss ? (risk?.stopLoss?.nearAlert ? text.yes : text.no) : riskDashboardText.unavailable}`}</div>
-          </div>
-        </Card>
-        <Card className="h-full" padding="md">
-          <h3 className="text-base font-semibold text-foreground mb-2">{language === 'zh' ? 'AI 提醒明细' : text.aiRiskSignals}</h3>
-          <div className="text-xs leading-5 text-secondary space-y-1">
-            {!riskAvailability.decisionSignalRisk ? (
-              <div className="text-warning">{text.aiRiskUnavailable}</div>
-            ) : (
-              <>
-                <div>{language === 'zh' ? `提醒总数：${risk?.decisionSignalRisk?.total ?? 0} 条` : `${text.aiRiskTotal}: ${risk?.decisionSignalRisk?.total ?? 0}`}</div>
-                <div>
-                  {language === 'zh'
-                    ? `建议卖出 ${risk?.decisionSignalRisk?.actions?.sell ?? 0} 条 · 建议减仓 ${risk?.decisionSignalRisk?.actions?.reduce ?? 0} 条 · 提醒留意 ${risk?.decisionSignalRisk?.actions?.alert ?? 0} 条`
-                    : `${text.sellSignals}: ${risk?.decisionSignalRisk?.actions?.sell ?? 0} · ${text.reduceSignals}: ${risk?.decisionSignalRisk?.actions?.reduce ?? 0} · ${text.alertSignals}: ${risk?.decisionSignalRisk?.actions?.alert ?? 0}`}
-                </div>
-                {decisionSignalRiskPreviewItems.length > 0 ? (
-                  <div className="space-y-1 pt-1">
-                    {decisionSignalRiskPreviewItems.map((item) => (
-                      <div key={`${item.accountId ?? 'all'}-${item.market}-${item.symbol}-${item.signal.id ?? item.signal.action}`} className="break-words text-foreground">
-                        <span>{stockNameWithCode(positionRows.find((row) => row.symbol === item.symbol) ?? { symbol: item.symbol, name: item.signal.stockName ?? null })} · {formatDecisionSignalRiskAction(item.signal)}</span>
-                        {plainSignalText(item.signal.riskSummary) ? (
-                          <span className="block whitespace-pre-wrap text-secondary">{plainSignalText(item.signal.riskSummary)}</span>
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div>{text.noAiRiskSignals}</div>
-                )}
-              </>
-            )}
-          </div>
-        </Card>
-      </section>
 
       <section className="grid grid-cols-1 gap-4 xl:grid-cols-3 xl:items-stretch">
         <CollapsibleCard title="手工录入：交易" hint="买了卖了在这里补记">

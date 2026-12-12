@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useEffect, useState } from 'react';
-import { Activity, Bell, BookOpen, BriefcaseBusiness, Database, Ellipsis, LayoutDashboard, LogOut, MessageSquareQuote, RefreshCw, Search, Settings2, Wallet } from 'lucide-react';
+import { Activity, Bell, BriefcaseBusiness, Database, Ellipsis, FileText, ListChecks, LayoutDashboard, LogOut, MessageSquareQuote, RefreshCw, Search, Settings2, Wallet } from 'lucide-react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { SidebarNav } from './SidebarNav';
 import { CommandPalette } from './CommandPalette';
@@ -24,11 +24,12 @@ const MOBILE_ITEMS = [
 ];
 
 const MOBILE_MORE_ITEMS = [
+  { to: '/watchlist-analysis', label: '自选股分析', icon: ListChecks },
+  { to: '/reports', label: '报告', icon: FileText },
   { to: '/ai-compare', label: 'AI 对照', icon: Activity },
   { to: '/alerts', label: '告警', icon: Bell },
   { to: '/chat', label: '问股', icon: MessageSquareQuote },
   { to: '/data', label: '数据健康', icon: Database },
-  { to: '/manual', label: '说明书', icon: BookOpen },
   { to: '/settings', label: '设置', icon: Settings2 },
 ];
 

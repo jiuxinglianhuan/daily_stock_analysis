@@ -533,6 +533,8 @@ export interface TaskStatus {
   traceId?: string;
   status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancel_requested' | 'cancelled';
   progress?: number;
+  stage?: string;
+  stageLabel?: string;
   message?: string;
   result?: AnalysisResult;
   marketReviewReport?: string;
@@ -554,6 +556,8 @@ export interface TaskInfo {
   stockName?: string;
   status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancel_requested' | 'cancelled';
   progress: number;
+  stage?: string;
+  stageLabel?: string;
   message?: string;
   reportType: string;
   createdAt: string;

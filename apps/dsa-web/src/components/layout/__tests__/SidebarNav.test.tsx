@@ -32,7 +32,7 @@ describe('SidebarNav', () => {
 
     expect(screen.getByRole('link', { name: '选股' })).toHaveAttribute('href', '/screening');
     const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
-    expect(hrefs).toEqual(['/overview', '/portfolio', '/sim', '/screening', '/ai-compare', '/alerts', '/chat', '/data', '/manual', '/settings']);
+    expect(hrefs).toEqual(['/overview', '/portfolio', '/watchlist-analysis', '/reports', '/sim', '/screening', '/ai-compare', '/alerts', '/chat', '/data', '/settings']);
     expect(screen.getByText('工具')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '原首页' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '回测' })).not.toBeInTheDocument();

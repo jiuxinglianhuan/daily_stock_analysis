@@ -210,7 +210,7 @@ describe('App routing behavior', () => {
 
     render(<App />);
 
-    expect(await screen.findByTestId('home-page')).toBeInTheDocument();
+    expect(await screen.findByTestId('overview-page')).toBeInTheDocument();
     expect(window.location.origin).toBe(origin);
     expect(window.location.pathname + window.location.search + window.location.hash).toBe('/');
   });
@@ -252,7 +252,7 @@ describe('App routing behavior', () => {
 
     render(<App />);
 
-    expect(await screen.findByTestId('home-page')).toBeInTheDocument();
+    expect(await screen.findByTestId('overview-page')).toBeInTheDocument();
     expect(screen.queryByTestId('login-page')).not.toBeInTheDocument();
   });
 
@@ -279,8 +279,7 @@ describe('App routing behavior', () => {
     }
   });
 
-  it('renders overview at root when default home is overview, and home at /home', async () => {
-    getHomeSetting.mockResolvedValue({ default_home: 'overview' });
+  it('renders overview at root (fixed home) and home at /home', async () => {
     window.history.pushState({}, '', '/');
     const { unmount } = render(<App />);
     expect(await screen.findByTestId('overview-page')).toBeInTheDocument();
@@ -290,8 +289,7 @@ describe('App routing behavior', () => {
     expect(await screen.findByTestId('home-page')).toBeInTheDocument();
   });
 
-  it('defaults to overview at root when home setting fails, and routes /sim and /security', async () => {
-    getHomeSetting.mockRejectedValue(new Error('unavailable'));
+  it('routes /sim and /security', async () => {
     window.history.pushState({}, '', '/');
     const { unmount } = render(<App />);
     expect(await screen.findByTestId('overview-page')).toBeInTheDocument();

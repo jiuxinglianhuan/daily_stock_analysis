@@ -86,6 +86,7 @@ from src.services.task_queue import (
     DuplicateTaskError,
     TaskStatus as TaskStatusEnum,
 )
+from src.fork3.analysis_progress import stage_for, stage_label
 from src.services.analysis_service import asset_type_from_canonical_code
 from src.services.report_builder_service import (
     build_analysis_report_payload,
@@ -788,6 +789,8 @@ def get_task_list(
             stock_name=t.stock_name,
             status=t.status.value,
             progress=t.progress,
+            stage=stage_for(t.status.value, int(t.progress or 0), t.message),
+            stage_label=stage_label(stage_for(t.status.value, int(t.progress or 0), t.message)),
             message=t.message,
             report_type=t.report_type,
             created_at=t.created_at.isoformat(),
@@ -1230,11 +1233,14 @@ def get_analysis_status(task_id: str) -> TaskStatus:
         raw_message = getattr(task, "message", None)
         task_message = raw_message if isinstance(raw_message, str) else None
 
+        _stage = stage_for(task.status.value, int(task.progress or 0), task_message)
         return TaskStatus(
             task_id=task.task_id,
             trace_id=_get_task_trace_id(task),
             status=task.status.value,
             progress=task.progress,
+            stage=_stage,
+            stage_label=stage_label(_stage),
             message=task_message,
             result=result,
             market_review_report=market_review_report,
@@ -1285,6 +1291,8 @@ def get_analysis_status(task_id: str) -> TaskStatus:
                     trace_id=task_id,
                     status="completed",
                     progress=100,
+                    stage="done",
+                    stage_label="完成",
                     result=None,
                     market_review_report=market_review_report,
                     market_review_payload=market_review_payload,
@@ -1424,6 +1432,8 @@ def get_analysis_status(task_id: str) -> TaskStatus:
                 trace_id=task_id,
                 status="completed",
                 progress=100,
+                stage="done",
+                stage_label="完成",
                 result=AnalysisResultResponse(
                     query_id=task_id,
                     trace_id=task_id,

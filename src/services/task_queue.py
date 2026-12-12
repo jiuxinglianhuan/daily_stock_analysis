@@ -139,6 +139,11 @@ class TaskInfo:
     
     def to_dict(self) -> Dict[str, Any]:
         """Convert task info into an API-friendly dictionary."""
+        # fork34: stage fields let every client show 排队/取数据/…/完成
+        # without re-deriving stages from raw progress numbers.
+        from src.fork3.analysis_progress import stage_for, stage_label
+
+        stage = stage_for(self.status.value, int(self.progress or 0), self.message)
         payload = {
             "task_id": self.task_id,
             "trace_id": self.trace_id or self.task_id,
@@ -146,6 +151,8 @@ class TaskInfo:
             "stock_name": self.stock_name,
             "status": self.status.value,
             "progress": self.progress,
+            "stage": stage,
+            "stage_label": stage_label(stage),
             "message": self.message,
             "report_type": self.report_type,
             "analysis_phase": self.analysis_phase,

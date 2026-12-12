@@ -77,6 +77,8 @@ export type Fork3Completeness = {
     status: Fork3CompletenessStatus;
     source: string | null;
     detail: string | null;
+    label?: string | null;
+    fix_hint?: string | null;
   }>;
 };
 
@@ -137,7 +139,93 @@ export type Fork3SimSummary = {
   error?: string | null;
 };
 
+export type Fork3IntradayNote = {
+  id: number;
+  code: string;
+  name: string;
+  title: string;
+  content: string;
+  verdict: string;
+  created_at: string;
+};
+
+export type Fork3WatchStatus = {
+  running: boolean;
+  enabled: boolean;
+  trading_now: boolean;
+  last_check_at: string | null;
+  last_prices: Record<string, number>;
+  plan_codes: string[];
+};
+
+export type Fork3AnalysisProgressTask = {
+  task_id: string;
+  code: string;
+  name: string | null;
+  status: string;
+  stage: string;
+  stage_label: string;
+  progress: number;
+  message: string | null;
+  error: string | null;
+  report_id: number | null;
+  source: string;
+  created_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+};
+
+export type Fork3AnalysisProgress = {
+  running: boolean;
+  stage: string;
+  stage_label: string;
+  progress: number;
+  current_code: string | null;
+  current_name: string | null;
+  message: string | null;
+  total: number;
+  completed_count: number;
+  failed_count: number;
+  active_count: number;
+  finished_at: string | null;
+  latest_report: { report_id: number; code: string; name: string } | null;
+  error: string | null;
+  stages: Array<{ key: string; label: string }>;
+  tasks: Fork3AnalysisProgressTask[];
+};
+
+export type Fork3TriggerEvent = {
+  id: number;
+  date: string;
+  code: string;
+  name: string;
+  label: string;
+  price: number | null;
+  action: string;
+  shares: number | null;
+  notified: number;
+  notify_detail: string;
+  created_at: string;
+};
+
+export type Fork3WatchlistRow = {
+  code: string;
+  name: string | null;
+  close: number | null;
+  change_pct: number | null;
+  price_date: string | null;
+  buy_label: string | null;
+  buy_price_low: number | null;
+  buy_price_high: number | null;
+  buy_distance: number | null;
+  buy_distance_pct: number | null;
+  buy_inside: boolean;
+};
+
 export type Fork3Overview = {
+  watchlist?: Fork3WatchlistRow[];
+  intraday_notes?: Fork3IntradayNote[];
+  intraday_note?: Fork3IntradayNote | null;
   holdings_totals?: { market_value?: number | null; profit?: number | null; cash?: number | null; equity?: number | null } | null;
   real_account?: Fork3RealAccount | null;
   sim?: Fork3SimSummary | null;
@@ -293,8 +381,6 @@ export type Fork3HoldingPlan = {
   note: string | null;
 };
 
-export type Fork3DefaultHome = 'overview' | 'home';
-
 export const fork3Api = {
   async getOverview(date?: string): Promise<Fork3Overview> {
     const { data } = await apiClient.get<Fork3Overview>(`${BASE}/overview`, {
@@ -418,22 +504,7 @@ export const fork3Api = {
     return data;
   },
 
-  async getHomeSetting(): Promise<{ default_home: Fork3DefaultHome }> {
-    // 根路径靠它决定渲染哪页：非 200 不走全局 401 跳登录拦截，避免
-    // 「/ → /login → /」死循环；调用方失败时默认总览页。
-    const response = await apiClient.get<{ default_home: Fork3DefaultHome }>(`${BASE}/settings/home`, {
-      validateStatus: (status) => status < 500,
-    });
-    if (response.status !== 200) {
-      throw new Error(`default home setting unavailable (HTTP ${response.status})`);
-    }
-    return response.data;
-  },
 
-  async saveHomeSetting(defaultHome: Fork3DefaultHome): Promise<{ ok: boolean }> {
-    const { data } = await apiClient.put<{ ok: boolean }>(`${BASE}/settings/home`, { default_home: defaultHome });
-    return data;
-  },
 
   async getMethods(): Promise<{ methods: Fork3Method[] }> {
     const { data } = await apiClient.get<{ methods: Fork3Method[] }>(`${BASE}/methods`);
@@ -475,7 +546,128 @@ export const fork3Api = {
     return data;
   },
 
-  /** 保存 Bark 配置（后端写 .env）；deviceKey 留空沿用已保存的密钥。 */
+  async getWatchlistCodes(): Promise<{ codes: string[] }> {
+    const { data } = await apiClient.get<{ codes: string[] }>(`${BASE}/watchlist`);
+    return data;
+  },
+
+  async saveWatchlistCodes(codes: string[]): Promise<{ ok: boolean; codes: string[] }> {
+    const { data } = await apiClient.put<{ ok: boolean; codes: string[] }>(`${BASE}/watchlist`, { codes });
+    return data;
+  },
+
+  async getAnalysisProgress(): Promise<Fork3AnalysisProgress> {
+    const { data } = await apiClient.get<Fork3AnalysisProgress>(`${BASE}/analysis-progress`);
+    return data;
+  },
+
+  async getWatchStatus(): Promise<Fork3WatchStatus> {
+    const { data } = await apiClient.get<Fork3WatchStatus>(`${BASE}/watch/status`);
+    return data;
+  },
+
+  async getWatchEvents(limit = 20): Promise<{ events: Fork3TriggerEvent[] }> {
+    const { data } = await apiClient.get<{ events: Fork3TriggerEvent[] }>(`${BASE}/watch/events`, { params: { limit } });
+    return data;
+  },
+
+  async postIntradayNote(body: { content: string; code?: string; name?: string; title?: string; verdict?: string }): Promise<{ ok: boolean }> {
+    const { data } = await apiClient.post<{ ok: boolean }>(`${BASE}/intraday-note`, body);
+    return data;
+  },
+
+  // ---- 模拟盘设置/账户直通账本（fork34） ----
+  async getSimSettings(): Promise<Record<string, unknown>> {
+    const { data } = await apiClient.get<Record<string, unknown>>(`${BASE}/sim/settings`);
+    return data;
+  },
+
+  async saveSimSettings(updates: { quote_source?: string; refresh_seconds?: number }): Promise<Record<string, unknown>> {
+    const { data } = await apiClient.post<Record<string, unknown>>(`${BASE}/sim/settings`, updates);
+    return data;
+  },
+
+  async addSimFeeRate(body: { effective_date: string; buy_rate: number; sell_rate: number; note: string }): Promise<Record<string, unknown>> {
+    const { data } = await apiClient.post<Record<string, unknown>>(`${BASE}/sim/fee-rates`, body);
+    return data;
+  },
+
+  async activateSimFeeRate(id: number): Promise<Record<string, unknown>> {
+    const { data } = await apiClient.post<Record<string, unknown>>(`${BASE}/sim/fee-rates/${id}/activate`, {});
+    return data;
+  },
+
+  async deleteSimFeeRate(id: number): Promise<Record<string, unknown>> {
+    const { data } = await apiClient.delete<Record<string, unknown>>(`${BASE}/sim/fee-rates/${id}`);
+    return data;
+  },
+
+  async saveSimPassword(password: string): Promise<Record<string, unknown>> {
+    const { data } = await apiClient.post<Record<string, unknown>>(`${BASE}/sim/settings/password`, { password });
+    return data;
+  },
+
+  async listSimApiKeys(): Promise<Record<string, unknown>> {
+    const { data } = await apiClient.get<Record<string, unknown>>(`${BASE}/sim/api-keys`);
+    return data;
+  },
+
+  async createSimApiKey(name: string): Promise<Record<string, unknown>> {
+    const { data } = await apiClient.post<Record<string, unknown>>(`${BASE}/sim/api-keys`, { name });
+    return data;
+  },
+
+  async revokeSimApiKey(id: number): Promise<Record<string, unknown>> {
+    const { data } = await apiClient.delete<Record<string, unknown>>(`${BASE}/sim/api-keys/${id}`);
+    return data;
+  },
+
+  async createSimAccount(body: { display: string; group: string; initial_capital: number }): Promise<Record<string, unknown>> {
+    const { data } = await apiClient.post<Record<string, unknown>>(`${BASE}/sim/accounts`, body);
+    return data;
+  },
+
+  async updateSimAccount(name: string, body: { display: string; group: string; initial_capital: number; cash?: number }): Promise<Record<string, unknown>> {
+    const { data } = await apiClient.put<Record<string, unknown>>(`${BASE}/sim/accounts/${encodeURIComponent(name)}`, body);
+    return data;
+  },
+
+  async deleteSimAccount(name: string): Promise<Record<string, unknown>> {
+    const { data } = await apiClient.delete<Record<string, unknown>>(`${BASE}/sim/accounts/${encodeURIComponent(name)}`);
+    return data;
+  },
+
+  async updateSimTrade(id: number, body: { date: string; side: string; price: number; shares: number }): Promise<Record<string, unknown>> {
+    const { data } = await apiClient.put<Record<string, unknown>>(`${BASE}/sim/trades/${id}`, body);
+    return data;
+  },
+
+  async deleteSimTrade(id: number): Promise<Record<string, unknown>> {
+    const { data } = await apiClient.delete<Record<string, unknown>>(`${BASE}/sim/trades/${id}`);
+    return data;
+  },
+
+  async deleteSimWatchItem(id: number): Promise<Record<string, unknown>> {
+    const { data } = await apiClient.delete<Record<string, unknown>>(`${BASE}/sim/watchlist/${id}`);
+    return data;
+  },
+
+  async getSimKline(code: string): Promise<{ kline: Array<Record<string, unknown>> }> {
+    const { data } = await apiClient.get<{ kline: Array<Record<string, unknown>> }>(`${BASE}/sim/kline`, { params: { code } });
+    return data;
+  },
+
+  async getSimMinute(code: string): Promise<{ minute: Array<Record<string, unknown>> }> {
+    const { data } = await apiClient.get<{ minute: Array<Record<string, unknown>> }>(`${BASE}/sim/minute`, { params: { code } });
+    return data;
+  },
+
+  async getSimQuote(codes: string): Promise<Record<string, Record<string, unknown>>> {
+    const { data } = await apiClient.get<Record<string, Record<string, unknown>>>(`${BASE}/sim/quote`, { params: { codes } });
+    return data;
+  },
+
+  /** 保存 Bark 配置（后端存数据库）；deviceKey 留空沿用已保存的密钥。 */
   async saveBarkConfig(serverUrl: string, deviceKey: string): Promise<Fork3BarkConfig> {
     const { data } = await apiClient.put<Fork3BarkConfig>(`${BASE}/notify/bark`, {
       server_url: serverUrl,

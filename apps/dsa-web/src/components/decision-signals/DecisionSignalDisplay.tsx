@@ -107,11 +107,26 @@ function formatJsonish(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   if (typeof value === 'string') return value.trim() || null;
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return String(value);
-  }
+  // fork34：JSON 改中文顿号分条，不把方括号引号甩给用户看。
+  const flatten = (v: unknown): string[] => {
+    if (v === null || v === undefined) return [];
+    if (typeof v === 'string') return v.trim() ? [v.trim()] : [];
+    if (typeof v === 'number' || typeof v === 'boolean') return [String(v)];
+    if (Array.isArray(v)) return v.flatMap(flatten);
+    if (typeof v === 'object') {
+      const obj = v as Record<string, unknown>;
+      const picked = [obj.summary, obj.reason, obj.text, obj.note, obj.condition, obj.risk, obj.action]
+        .flatMap(flatten);
+      if (picked.length) return picked;
+      return Object.entries(obj).flatMap(([k, val]) => {
+        const inner = flatten(val);
+        return inner.length ? inner.map((s) => `${k}：${s}`) : [];
+      });
+    }
+    return [];
+  };
+  const parts = flatten(value);
+  return parts.length ? [...new Set(parts)].join('、') : null;
 }
 
 function asJsonViewerData(value: unknown): Record<string, unknown> | unknown[] | null {

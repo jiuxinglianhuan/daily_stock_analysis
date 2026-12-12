@@ -226,6 +226,46 @@ def _append_candidate(
         candidates.append(normalized)
 
 
+def extract_stock_name_candidates(text: str) -> List[str]:
+    """fork34：从中文股票名提取代码（如「中钨高新今天走势如何」）。
+
+    只认股票索引里真实存在的全名（长度>=3，长名优先），自选/持仓股
+    的名字也在索引内；同名多义（映射到多只）时跳过，不猜。
+    """
+    if not text:
+        return []
+    try:
+        from src.data.stock_index_loader import get_chat_stock_lookup
+
+        lookup = get_chat_stock_lookup()
+        names = lookup.get("names") or {}
+        buckets = lookup.get("names_by_first_char") or {}
+    except Exception:
+        return []
+    found: List[tuple[int, str]] = []
+    normalized = text
+    seen_chars: Set[str] = set()
+    for ch in normalized:
+        if ch in seen_chars:
+            continue
+        seen_chars.add(ch)
+        for _idx, name_key in buckets.get(ch, ()):  # type: ignore[union-attr]
+            if len(name_key) < 3:
+                continue
+            if name_key in normalized:
+                identities = names.get(name_key) or ()
+                codes = {str(i[0]) for i in identities if i and i[0]}
+                if len(codes) == 1:
+                    found.append((len(name_key), next(iter(codes))))
+    found.sort(key=lambda item: -item[0])
+    out: List[str] = []
+    for _length, code in found:
+        normalized_code = _normalize_stock_code(code)
+        if normalized_code and normalized_code not in out:
+            out.append(normalized_code)
+    return out
+
+
 def extract_stock_codes(text: str, registry: Optional[Any] = None) -> List[str]:
     """Extract candidates; no registry preserves the legacy stock-only path."""
     if not text:
@@ -242,6 +282,16 @@ def extract_stock_codes(text: str, registry: Optional[Any] = None) -> List[str]:
                 continue
             if identity.stock_code not in candidates:
                 candidates.append(identity.stock_code)
+        if not candidates:
+            # 纯中文名提问（如「中钨高新今天走势如何」）：按名字认股，
+            # 否则 scope 为空导致工具 stock_scope_violation、问股不可用。
+            for code in extract_stock_name_candidates(text):
+                try:
+                    identity = StockIdentity.from_code(code, registry)
+                except ValueError:
+                    continue
+                if identity.stock_code not in candidates:
+                    candidates.append(identity.stock_code)
         return candidates
 
     candidates: List[str] = []
@@ -266,6 +316,10 @@ def extract_stock_codes(text: str, registry: Optional[Any] = None) -> List[str]:
     ):
         for match in _LOWERCASE_TICKER_PATTERN.finditer(text):
             _append_candidate(candidates, match.group(1), text, registry)
+
+    if not candidates:
+        for code in extract_stock_name_candidates(text):
+            _append_candidate(candidates, code, text, registry)
 
     return candidates
 
@@ -375,8 +429,11 @@ def resolve_stock_scope(
         current_code = ""
 
     if not current_code:
-        if invalid_context_code or strict_initial_scope:
-            candidates = extract_stock_codes(message_text, registry)
+        # fork34：消息里明确提到某只股（代码或中文名）时，即使非 strict
+        # 也要建 scope 并确认讨论对象，否则工具层 stock_scope_violation。
+        initial_candidates = extract_stock_codes(message_text, registry)
+        if invalid_context_code or strict_initial_scope or initial_candidates:
+            candidates = initial_candidates
             if strict_initial_scope and not invalid_context_code and not candidates:
                 return StockScopeResolution(
                     effective_context=_with_skills(original_context, skills),
@@ -412,7 +469,11 @@ def resolve_stock_scope(
     if _is_compare_message(message_text, candidates, current_code, registry):
         mode = "compare"
         allowed.update(candidates)
-    elif _SWITCH_PATTERN.search(message_text) and len(new_candidates) == 1:
+    elif len(new_candidates) == 1 and (
+        _SWITCH_PATTERN.search(message_text)
+        or new_candidates[0] in extract_stock_name_candidates(message_text)
+        or new_candidates[0] in message_text
+    ):
         mode = "switch"
         expected = new_candidates[0]
         allowed = {expected}

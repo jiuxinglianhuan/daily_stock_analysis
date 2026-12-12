@@ -32,7 +32,8 @@ def commodity_overview() -> list[dict]:
             ).fetchall()
             if not rows:
                 out.append({"symbol": symbol, "name": name, "price": None, "unit": "",
-                            "date": None, "source": "", "week_change_pct": None, "stale": True})
+                            "date": None, "source": "", "week_change_pct": None,
+                            "stale": True, "fed": False})
                 continue
             latest = rows[0]
             week_change = None
@@ -52,6 +53,7 @@ def commodity_overview() -> list[dict]:
                 "source": latest["source"],
                 "week_change_pct": week_change,
                 "stale": stale,
+                "fed": True,
             })
     return out
 

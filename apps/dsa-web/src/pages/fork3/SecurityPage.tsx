@@ -5,7 +5,6 @@ import {
   type Fork3ApiKey,
   type Fork3ApiKeyCreated,
   type Fork3ApiKeyScope,
-  type Fork3DefaultHome,
   type Fork3HoldingPlan,
   type Fork3TotpSetup,
   type Fork3TotpStatus,
@@ -416,52 +415,6 @@ const TrustedDevices: React.FC = () => {
 };
 
 /* ---------------- 默认首页 ---------------- */
-
-export const HomeSettingSection: React.FC = () => {
-  const [value, setValue] = useState<Fork3DefaultHome | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    fork3Api.getHomeSetting()
-      .then((r) => setValue(r.default_home))
-      .catch((err: unknown) => setError(errorMessage(err)));
-  }, []);
-
-  const save = async (next: Fork3DefaultHome) => {
-    if (busy || next === value) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await fork3Api.saveHomeSetting(next);
-      setValue(next);
-      setNotice(next === 'overview' ? '已设为总览页，打开站点根路径即显示总览。' : '已设为原首页，打开站点根路径即显示原首页。');
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <SectionCard title="默认首页" subtitle="打开站点根路径时先看到哪个页面；两个页面随时都能从左侧导航进入。">
-      {error ? <InlineAlert variant="danger" title="操作失败" message={error} className="mb-3" /> : null}
-      {notice ? <InlineAlert variant="success" message={notice} className="mb-3" /> : null}
-      {value === null && !error ? <Loading label="正在加载设置…" /> : (
-        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="默认首页">
-          <Button variant={value === 'overview' ? 'primary' : 'secondary'} disabled={busy} onClick={() => void save('overview')}>
-            总览页{value === 'overview' ? '（当前）' : ''}
-          </Button>
-          <Button variant={value === 'home' ? 'primary' : 'secondary'} disabled={busy} onClick={() => void save('home')}>
-            原首页{value === 'home' ? '（当前）' : ''}
-          </Button>
-        </div>
-      )}
-    </SectionCard>
-  );
-};
 
 /* ---------------- 持仓计划 ---------------- */
 

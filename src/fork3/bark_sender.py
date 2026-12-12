@@ -1,10 +1,9 @@
 # -*- coding: utf-8 -*-
-"""fork3 Bark 推送：配置 BARK_URL（如 https://tx.example.top）+ BARK_KEY 走 .env，不进仓库。"""
+"""fork3 Bark 推送：配置存数据库（fork34），环境变量兜底，不进仓库。"""
 
 from __future__ import annotations
 
 import logging
-import os
 import urllib.parse
 import urllib.request
 
@@ -12,12 +11,16 @@ logger = logging.getLogger(__name__)
 
 
 def bark_configured() -> bool:
-    return bool(os.getenv("BARK_URL") and os.getenv("BARK_KEY"))
+    from src.fork3.bark_config import get_bark_credentials
+
+    url, key = get_bark_credentials()
+    return bool(url and key)
 
 
 def send_bark(title: str, body: str, *, url: str = "", retries: int = 2) -> bool:
-    base = (os.getenv("BARK_URL") or "").rstrip("/")
-    key = os.getenv("BARK_KEY") or ""
+    from src.fork3.bark_config import get_bark_credentials
+
+    base, key = get_bark_credentials()
     if not base or not key:
         logger.info("[fork3] Bark not configured, skipping push: %s", title)
         return False

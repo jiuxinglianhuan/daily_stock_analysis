@@ -325,10 +325,18 @@ class TaskStatus(BaseModel):
         description="任务状态",
     )
     progress: Optional[int] = Field(
-        None, 
+        None,
         description="进度百分比 (0-100)",
         ge=0,
         le=100
+    )
+    stage: Optional[str] = Field(
+        None,
+        description="执行阶段 key：queued/data/news/indicators/ai/report/done/failed/cancelled",
+    )
+    stage_label: Optional[str] = Field(
+        None,
+        description="执行阶段中文名：排队/取数据/新闻公告/指标/AI分析/生成报告/完成/失败",
     )
     message: Optional[str] = Field(
         None,
@@ -397,6 +405,8 @@ class TaskInfo(BaseModel):
     stock_name: Optional[str] = Field(None, description="股票名称")
     status: TaskStatusEnum = Field(..., description="任务状态")
     progress: int = Field(0, description="进度百分比 (0-100)", ge=0, le=100)
+    stage: Optional[str] = Field(None, description="执行阶段 key（queued/data/news/indicators/ai/report/done/failed/cancelled）")
+    stage_label: Optional[str] = Field(None, description="执行阶段中文名")
     message: Optional[str] = Field(None, description="状态消息")
     report_type: str = Field("detailed", description="报告类型")
     created_at: str = Field(..., description="创建时间")

@@ -64,3 +64,9 @@ def start_announcement_poller() -> None:
         _started = True
     threading.Thread(target=_loop, name="fork3-announcement-poller", daemon=True).start()
     logger.info("[fork3] announcement poller started")
+    try:
+        from src.fork3.watch_engine import start_watch_engine
+
+        start_watch_engine()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[fork3] watch engine start failed: %s", exc)

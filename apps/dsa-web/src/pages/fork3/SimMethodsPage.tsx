@@ -14,9 +14,10 @@ import {
 import { accountKey, type SimAccount, type SimOverviewExt } from './sim/simData';
 
 /**
- * 模拟盘（fork33 照自研账本搬）：点进来顶栏是账本左侧那排横过来——
- * 总览｜关注列表｜账户｜持仓｜交易记录｜设置｜关于，右边 ＋买入；回测页签保留。
- * 数据走 /api/v1/fork3/sim/* 代理账本（含流水/关注/买卖记账），剩余缺口在各页明确标注。
+ * 模拟盘（fork34 照自研账本逐页复刻）：顶栏七页签——
+ * 总览｜关注列表｜账户｜持仓｜交易记录｜设置｜关于，右边 ＋买入。
+ * 回测不在顶栏显示，入口在总览页内（/sim?view=backtest 仍可用）。
+ * 数据走 /api/v1/fork3/sim/* 代理账本（总览/流水/关注/记账/设置/账户 CRUD/K线分时）。
  */
 
 type SimView = 'overview' | 'watch' | 'accounts' | 'holdings' | 'trades' | 'settings' | 'about' | 'backtest';
@@ -29,7 +30,6 @@ const TABS: Array<{ view: SimView; label: string }> = [
   { view: 'trades', label: '交易记录' },
   { view: 'settings', label: '设置' },
   { view: 'about', label: '关于' },
-  { view: 'backtest', label: '回测' },
 ];
 
 /** 接口报错时给大白话，不把英文报错原文甩给用户。 */
@@ -49,7 +49,7 @@ const SimMethodsPage: React.FC = () => {
 
   // 旧链接兼容：?tab=backtest 仍进回测；新链接用 ?view=，账户详情带 ?acc=
   const rawView = searchParams.get('view') ?? (searchParams.get('tab') === 'backtest' ? 'backtest' : 'overview');
-  const view: SimView = TABS.some((t) => t.view === rawView) ? (rawView as SimView) : 'overview';
+  const view: SimView = rawView === 'backtest' || TABS.some((t) => t.view === rawView) ? (rawView as SimView) : 'overview';
   const accParam = searchParams.get('acc');
 
   const go = useCallback((next: SimView, acc?: string) => {
@@ -143,22 +143,24 @@ const SimMethodsPage: React.FC = () => {
             {sim ? (
               <>
                 {view === 'overview' ? (
-                  <SimOverview sim={sim} methods={methods} onOpenAccount={openAccount} />
+                  <SimOverview sim={sim} methods={methods} onOpenAccount={openAccount} onOpenBacktest={() => go('backtest')} />
                 ) : null}
                 {view === 'watch' ? <SimWatch methods={methods} onBuy={setTrade} /> : null}
                 {view === 'accounts' ? (
                   detailIdx >= 0 ? (
                     <SimAccountDetail
-                      account={accounts[detailIdx]} accountIdx={detailIdx}
+                      account={accounts[detailIdx]} accountIdx={detailIdx} sim={sim}
                       onBack={() => go('accounts')} onTrade={setTrade}
+                      onChanged={() => void load()}
+                      onDeleted={() => { go('accounts'); void load(); }}
                     />
                   ) : (
-                    <SimAccounts accounts={accounts} onOpen={openAccount} />
+                    <SimAccounts accounts={accounts} onOpen={openAccount} onChanged={() => void load()} />
                   )
                 ) : null}
                 {view === 'holdings' ? <SimHoldings accounts={accounts} onSell={setTrade} /> : null}
-                {view === 'trades' ? <SimTrades accounts={accounts} /> : null}
-                {view === 'settings' ? <SimSettings sim={sim} onRefresh={() => void load()} loading={loading} /> : null}
+                {view === 'trades' ? <SimTrades accounts={accounts} onChanged={() => void load()} /> : null}
+                {view === 'settings' ? <SimSettings onChanged={() => void load()} /> : null}
                 {view === 'about' ? <SimAbout /> : null}
               </>
             ) : null}

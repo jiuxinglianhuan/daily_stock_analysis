@@ -158,6 +158,33 @@ _DDL = [
     )
     """,
     """
+    CREATE TABLE IF NOT EXISTS fork3_trigger_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        date TEXT NOT NULL,
+        code TEXT NOT NULL,
+        name TEXT NOT NULL DEFAULT '',
+        label TEXT NOT NULL,
+        price REAL,
+        action TEXT NOT NULL DEFAULT '',
+        shares REAL,
+        notified INTEGER NOT NULL DEFAULT 0,
+        notify_detail TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        UNIQUE(date, code, label)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS fork3_intraday_notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT NOT NULL DEFAULT '',
+        name TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL DEFAULT '',
+        content TEXT NOT NULL,
+        verdict TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
     CREATE TABLE IF NOT EXISTS fork3_trusted_devices (
         id TEXT PRIMARY KEY,
         secret_hash TEXT NOT NULL,
