@@ -854,7 +854,7 @@ def _summarize_tool_result(
             prefix = f"{arg_code} · " if arg_code else ""
             return _sanitize_tool_summary_text(f"{prefix}timed out")
         if guarded:
-            return _sanitize_tool_summary_text("scope guard blocked")
+            return _sanitize_tool_summary_text("没确认要查哪只股票，已跳过")
         if not success:
             prefix = f"{arg_code} · " if arg_code else ""
             return _sanitize_tool_summary_text(f"{prefix}unavailable")
@@ -1149,7 +1149,7 @@ def _execute_tools(
                 tc_item.name, tc_item.arguments, timeout_s, non_retriable_tool_results,
             )
             success = False
-            dur = round(timeout_s, 2)
+            dur = round(timeout_s, 3)
             cached = False
         if progress_callback:
             summary = _summarize_tool_result(

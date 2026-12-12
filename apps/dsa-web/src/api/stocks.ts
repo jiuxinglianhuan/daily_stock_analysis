@@ -34,7 +34,37 @@ export type StockHistoryResponse = {
   ohlcSynthesized?: boolean | null;
 };
 
+export type StockQuoteResponse = {
+  stockCode: string;
+  stockName?: string | null;
+  currentPrice: number;
+  changePercent?: number | null;
+  updateTime?: string | null;
+};
+
+export type TradingDayResponse = {
+  date: string;
+  market: string;
+  isTradingDay: boolean;
+};
+
 export const stocksApi = {
+  /** 录入确认：6 位代码查中文名 + 现价。 */
+  async getQuote(stockCode: string): Promise<StockQuoteResponse> {
+    const response = await apiClient.get<Record<string, unknown>>(
+      `/api/v1/stocks/${encodeURIComponent(stockCode)}/quote`,
+    );
+    return toCamelCase<StockQuoteResponse>(response.data);
+  },
+
+  /** 录入提醒：所选日期是否交易日（周末/节假日）。 */
+  async getTradingDay(date: string, market = 'cn'): Promise<TradingDayResponse> {
+    const response = await apiClient.get<Record<string, unknown>>('/api/v1/stocks/trading-day', {
+      params: { date, market },
+    });
+    return toCamelCase<TradingDayResponse>(response.data);
+  },
+
   async extractFromImage(file: File): Promise<ExtractFromImageResponse> {
     const formData = new FormData();
     formData.append('file', file);

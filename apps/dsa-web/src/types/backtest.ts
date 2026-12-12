@@ -56,7 +56,7 @@ export interface BacktestResultItem {
   actualReturnPct?: number;
   actualMovement?: string;
   directionExpected?: string;
-  directionCorrect?: boolean;
+  directionCorrect?: boolean | null;
   outcome?: string;
   stopLoss?: number;
   takeProfit?: number;

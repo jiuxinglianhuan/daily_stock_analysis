@@ -61,7 +61,7 @@ const AiComparePage: React.FC = () => {
 
         {ledger && summary ? (
           <>
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <div className="rounded-2xl border border-cyan/30 bg-card/50 p-4">
                 <p className="text-xs text-secondary-text">DSA 判断命中率</p>
                 <p className="mt-1 num text-3xl font-semibold text-foreground">{fmtRate(summary.dsa_hit_rate)}</p>
@@ -72,12 +72,12 @@ const AiComparePage: React.FC = () => {
                 <p className="mt-1 num text-3xl font-semibold text-foreground">{fmtRate(summary.claude_hit_rate)}</p>
                 <p className="text-xs text-secondary-text">对了 {summary.claude_hits ?? 0} / 共 {summary.claude_total ?? 0} 次</p>
               </div>
-              <div className="rounded-2xl border border-border/60 bg-card/50 p-4">
+              <div className="rounded-2xl border border-border/60 bg-card/50 p-3.5 sm:p-4">
                 <p className="text-xs text-secondary-text">对照记录</p>
                 <p className="mt-1 num text-3xl font-semibold text-foreground">{summary.total ?? recent.length} 条</p>
                 <p className="text-xs text-secondary-text">每天自动记账、次日自动结算</p>
               </div>
-              <div className="rounded-2xl border border-border/60 bg-card/50 p-4">
+              <div className="rounded-2xl border border-border/60 bg-card/50 p-3.5 sm:p-4">
                 <p className="text-xs text-secondary-text">观望怎么算对</p>
                 <p className="mt-1 num text-3xl font-semibold text-foreground">±1.5%</p>
                 <p className="text-xs text-secondary-text">次日涨跌在这个范围内，观望算对</p>

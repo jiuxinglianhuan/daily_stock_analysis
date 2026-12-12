@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '../../theme/ThemeProvider';
@@ -56,8 +56,13 @@ describe('Shell', () => {
     expect(screen.queryByRole('dialog', { name: '导航菜单' })).not.toBeInTheDocument();
     const bottom = screen.getByRole('navigation', { name: '手机底部导航' });
     const links = within(bottom).getAllByRole('link');
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/overview', '/portfolio', '/sim', '/screening', '/alerts']);
-    expect(within(bottom).getByRole('link', { name: '告警' })).toHaveAttribute('aria-current', 'page');
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/overview', '/portfolio', '/sim', '/screening']);
+    // 低频入口在「更多」菜单里（含当前页告警、设置、退出）
+    fireEvent.click(within(bottom).getByRole('button', { name: '更多' }));
+    const menu = screen.getByRole('menu', { name: '更多菜单' });
+    expect(within(menu).getAllByRole('menuitem').map((l) => l.getAttribute('href') ?? l.getAttribute('aria-label')))
+      .toEqual(['/ai-compare', '/alerts', '/chat', '/data', '/settings', '退出登录']);
+    expect(within(menu).getByRole('menuitem', { name: '告警' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: '刷新页面' })).toBeInTheDocument();
   });
 

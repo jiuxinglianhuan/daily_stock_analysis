@@ -108,6 +108,15 @@ def list_accounts(
     service = PortfolioService()
     try:
         rows = service.list_accounts(include_inactive=include_inactive)
+        # 合并 fork3 真实/模拟标记，供录入表单默认选真实账户；失败不阻断列表
+        try:
+            from src.fork3.holdings import list_accounts as _fork3_accounts
+
+            kind_by_id = {a["id"]: a["kind"] for a in _fork3_accounts()["accounts"]}
+        except Exception:
+            kind_by_id = {}
+        for item in rows:
+            item.setdefault("kind", kind_by_id.get(item.get("id")))
         return PortfolioAccountListResponse(accounts=[PortfolioAccountItem(**item) for item in rows])
     except Exception as exc:
         raise _internal_error("List accounts failed", exc)

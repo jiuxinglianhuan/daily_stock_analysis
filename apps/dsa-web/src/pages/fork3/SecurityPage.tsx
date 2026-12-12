@@ -126,8 +126,9 @@ const ApiKeysSection: React.FC = () => {
 
       {keys === null && !error ? <Loading label="正在加载密钥列表…" /> : null}
       {keys !== null && keys.length === 0 ? <EmptyLine text="还没有 API 密钥" /> : null}
-      {keys !== null && keys.length > 0 ? (
-        <div className="mt-4 overflow-x-auto">
+      {keys !== null && keys.length > 0 ? (<>
+        <p className="table-scroll-hint mt-4">表格可左右滑动查看 →</p>
+        <div className="table-scroll">
           <table className="w-full min-w-[620px] text-left text-sm">
             <thead>
               <tr className="border-b border-border/60 text-xs text-secondary-text">
@@ -159,6 +160,7 @@ const ApiKeysSection: React.FC = () => {
             </tbody>
           </table>
         </div>
+        </>
       ) : null}
 
       <ConfirmDialog

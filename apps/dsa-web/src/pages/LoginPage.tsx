@@ -103,7 +103,7 @@ const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col justify-center overflow-hidden bg-[var(--login-bg-main)] py-12 font-sans selection:bg-[var(--login-accent-soft)] sm:px-6 lg:px-8 [perspective:1500px]">
+    <div className="relative flex min-h-dvh flex-col justify-center overflow-hidden bg-[var(--login-bg-main)] px-4 py-8 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-[calc(2rem+env(safe-area-inset-top))] font-sans selection:bg-[var(--login-accent-soft)] sm:px-6 sm:py-12 lg:px-8 [perspective:1500px]">
       {/* Dynamic Background */}
       <ParticleBackground />
 
@@ -131,7 +131,7 @@ const LoginPage: React.FC = () => {
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, ease: "easeOut" }}
-          className="flex flex-col items-center justify-center mb-10 relative"
+          className="relative mb-6 flex flex-col items-center justify-center sm:mb-10"
         >
           {/* Immersive Full-Height Background Logo */}
           <motion.div
@@ -148,12 +148,12 @@ const LoginPage: React.FC = () => {
             </div>
           </motion.div>
 
-          <div className="mt-8 flex flex-col items-center">
-            <h2 className="text-4xl font-extrabold tracking-tighter text-[var(--login-text-primary)] sm:text-6xl">
+          <div className="mt-4 flex flex-col items-center sm:mt-8">
+            <h2 className="text-center text-[34px] font-extrabold leading-tight tracking-tighter sm:text-6xl text-[var(--login-text-primary)] sm:text-6xl">
               <span className="bg-gradient-to-r from-[var(--login-text-primary)] via-[var(--login-text-primary)] to-[var(--login-text-secondary)] bg-clip-text text-transparent">DAILY </span>
               <span className="bg-gradient-to-r from-[var(--login-brand-start)] to-[var(--login-brand-end)] bg-clip-text text-transparent drop-shadow-[0_0_20px_var(--login-accent-glow)]">STOCK</span>
             </h2>
-            <h3 className="mt-1 text-xl font-bold uppercase tracking-[0.5em] text-[var(--login-text-muted)]">
+            <h3 className="mt-1 text-center text-base font-bold uppercase tracking-[0.35em] sm:text-xl sm:tracking-[0.5em] text-[var(--login-text-muted)]">
               Analysis Engine
             </h3>
           </div>
@@ -178,12 +178,12 @@ const LoginPage: React.FC = () => {
           {/* Card Border Glow */}
           <div className="pointer-events-none absolute -inset-0.5 rounded-3xl bg-gradient-to-b from-[var(--login-accent-glow)] to-[hsl(214_100%_56%_/_0.18)] opacity-50 blur-sm transition duration-1000 group-hover:opacity-100 group-hover:duration-200" />
 
-          <div className="pointer-events-auto relative flex flex-col overflow-hidden rounded-3xl border border-[var(--login-border-card)] bg-[var(--login-bg-card)]/80 p-8 shadow-2xl backdrop-blur-xl">
+          <div className="pointer-events-auto relative flex flex-col overflow-hidden rounded-3xl border border-[var(--login-border-card)] bg-[var(--login-bg-card)]/80 p-5 shadow-2xl backdrop-blur-xl sm:p-8">
             {/* Inner corner glow */}
             <div className="absolute -right-20 -top-20 h-40 w-40 rounded-full bg-[var(--login-accent-soft)] blur-[50px]" />
             <div className="absolute -bottom-20 -left-20 h-40 w-40 rounded-full bg-blue-600/10 blur-[50px]" />
 
-            <div className="mb-8">
+            <div className="mb-5 sm:mb-8">
               <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-[var(--login-text-primary)]">
                 {isFirstTime ? (
                   <>
@@ -204,7 +204,7 @@ const LoginPage: React.FC = () => {
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-6">
+            <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
               <div className="space-y-4">
                 <Input
                   id="password"
@@ -258,13 +258,13 @@ const LoginPage: React.FC = () => {
                 ) : null}
 
                 {!isFirstTime && (totpRequired || (totpEnabled && !trustedDevice)) ? (
-                  <label className="flex cursor-pointer items-start gap-2.5 text-sm text-[var(--login-text-secondary)]">
+                  <label className="flex min-h-10 cursor-pointer items-start gap-2.5 py-1 text-sm text-[var(--login-text-secondary)]">
                     <input
                       type="checkbox"
                       checked={rememberDevice}
                       onChange={(e) => setRememberDevice(e.target.checked)}
                       disabled={isSubmitting}
-                      className="mt-0.5 h-4 w-4 shrink-0"
+                      className="mt-0.5 h-5 w-5 shrink-0"
                     />
                     <span>记住此设备 30 天<span className="block text-xs opacity-80">勾选后，这台设备 30 天内登录只需密码，免输验证码；可在设置里随时撤销。</span></span>
                   </label>
@@ -314,7 +314,7 @@ const LoginPage: React.FC = () => {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.6 }}
-          className="mt-8 text-center font-mono text-xs uppercase tracking-wider text-[var(--login-text-muted)]"
+          className="mt-6 text-center font-mono text-xs uppercase tracking-wider sm:mt-8 text-[var(--login-text-muted)]"
         >
           Secure Connection Established via DSA-V3-TLS
         </motion.p>

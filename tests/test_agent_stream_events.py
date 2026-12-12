@@ -494,7 +494,7 @@ def test_summarize_tool_result_formats_common_tools_and_redacts_safely() -> None
     assert _summarize_tool_result("get_realtime_quote", {"stock_code": "AAPL"}, "{not-json", success=True) is None
     assert _summarize_tool_result("get_realtime_quote", {"stock_code": "AAPL"}, "{}", success=False) == "AAPL · unavailable"
     assert _summarize_tool_result("get_realtime_quote", {"stock_code": "AAPL"}, "{}", success=False, timed_out=True) == "AAPL · timed out"
-    assert _summarize_tool_result("get_realtime_quote", {"stock_code": "AAPL"}, "{}", success=False, guarded=True) == "scope guard blocked"
+    assert _summarize_tool_result("get_realtime_quote", {"stock_code": "AAPL"}, "{}", success=False, guarded=True) == "没确认要查哪只股票，已跳过"
     assert _summarize_tool_result("echo", {"message": "hi"}, '{"echo": "hi"}', success=True) is None
     assert _summarize_tool_result("echo", {"message": "hi"}, "{}", success=False, timed_out=True) is None
     assert _summarize_tool_result("echo", {"message": "hi"}, "{}", success=False, guarded=True) is None

@@ -508,6 +508,30 @@ class BacktestEngineTestCase(unittest.TestCase):
         self.assertEqual(res_intraday["simulated_exit_price"], 95.0)
         self.assertAlmostEqual(res_intraday["simulated_return_pct"], -5.0)
 
+    def test_compute_summary_dedupes_same_stock_day_advice_and_reports_sample(self):
+        from types import SimpleNamespace
+
+        def row(hist_id, code="600519", day=date(2026, 11, 27), advice="买入", correct=True, outcome="win"):
+            return SimpleNamespace(
+                eval_status="completed", position_recommendation="long", outcome=outcome,
+                direction_correct=correct, stock_return_pct=5.0, simulated_return_pct=5.0,
+                hit_stop_loss=False, hit_take_profit=False, first_hit="neither",
+                first_hit_trading_days=None, operation_advice=advice,
+                code=code, analysis_date=day, analysis_history_id=hist_id,
+                simulated_exit_reason="window_end",
+            )
+
+        summary = BacktestEngine.compute_summary(
+            results=[row(1), row(2), row(3, advice="观望", correct=None, outcome="neutral"),
+                     row(4, code="000001", correct=False, outcome="loss")],
+            scope="overall", code="__overall__", eval_window_days=10, engine_version="v1.2",
+        )
+        self.assertEqual(summary["total_evaluations"], 3)
+        self.assertEqual(summary["diagnostics"]["sample"], {
+            "raw_count": 4, "deduped_count": 3, "duplicate_count": 1,
+            "date_from": "2026-11-27", "date_to": "2026-11-27", "day_count": 1,
+        })
+
 
 if __name__ == "__main__":
     unittest.main()

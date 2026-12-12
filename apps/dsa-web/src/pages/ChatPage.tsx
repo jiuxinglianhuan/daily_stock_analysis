@@ -64,6 +64,14 @@ const QUICK_QUESTIONS: Array<{
 
 const MAX_SELECTED_SKILLS = 3;
 
+// 真实耗时显示：后端按毫秒计时；不到 0.1 秒显示毫秒，旧记录的 0 显示为 <0.1s 而不是假的 0.0s。
+const formatToolDuration = (seconds?: number | null): string | null => {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return null;
+  if (seconds === 0) return '<0.1s';
+  if (seconds < 0.1) return `${Math.max(1, Math.round(seconds * 1000))}ms`;
+  return `${seconds.toFixed(1)}s`;
+};
+
 const isStageDoneSuccessful = (status?: string): boolean => {
   if (!status) return true;
   const normalized = status.trim().toLowerCase();
@@ -732,8 +740,8 @@ const ChatPage: React.FC = () => {
       0,
     );
     const summary = toolSteps.length === 1
-      ? t('chat.thinkingSummarySingle', { duration: totalDuration.toFixed(1) })
-      : t('chat.thinkingSummary', { count: toolSteps.length, duration: totalDuration.toFixed(1) });
+      ? t('chat.thinkingSummarySingle', { duration: formatToolDuration(totalDuration) ?? '<0.1s' })
+      : t('chat.thinkingSummary', { count: toolSteps.length, duration: formatToolDuration(totalDuration) ?? '<0.1s' });
 
     return (
       <button
@@ -777,7 +785,10 @@ const ChatPage: React.FC = () => {
           statusClass = 'chat-progress-item-tool';
           iconClass = 'chat-progress-dot-tool';
         } else if (step.type === 'tool_done') {
-          text = `${step.display_name || step.tool} (${step.duration}s)`;
+          const durationText = formatToolDuration(step.duration);
+          text = durationText
+            ? `${step.display_name || step.tool} (${durationText})`
+            : `${step.display_name || step.tool}`;
           statusClass = step.success ? 'chat-progress-item-success' : 'chat-progress-item-danger';
           iconClass = step.success ? 'chat-progress-dot-success' : 'chat-progress-dot-danger';
         } else if (step.type === 'stage_start') {

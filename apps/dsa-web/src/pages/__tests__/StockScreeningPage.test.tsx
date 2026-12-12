@@ -1139,7 +1139,7 @@ describe('StockScreeningPage', () => {
     expect(screenStocks).toHaveBeenCalledWith({
       market: 'cn',
       strategy: 'shrink_pullback',
-      maxResults: 3,
+      maxResults: 10,
     });
   });
 
@@ -1829,7 +1829,7 @@ describe('StockScreeningPage', () => {
     expect(screen.queryByText(/Missing gemini_api_key/)).not.toBeInTheDocument();
     expect(screen.getByText(/排序：确定性因子/)).toBeInTheDocument();
     expect(screen.getByText('因子排序')).toBeInTheDocument();
-    expect(screen.getByText('本地后置评分: value_quality', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('本地后置评分: 估值质量', { exact: true })).toBeInTheDocument();
     expect(screen.queryByText(/主要优势：流动性 93、估值 87/)).not.toBeInTheDocument();
     expect(screen.queryByText(/LLM 已降级/)).not.toBeInTheDocument();
   });
@@ -1898,7 +1898,7 @@ describe('StockScreeningPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /运行选股/ }));
 
     expect(await screen.findByText('选股提示')).toBeInTheDocument();
-    expect(screen.getAllByText('数据源降级：tushare（交易日历暂无可用开市日）')).toHaveLength(1);
+    expect(screen.getAllByText(/数据源降级：Tushare 数据源（Tushare 交易日历没拿到开市日，已自动换备用数据源/)).toHaveLength(1);
     expect(screen.queryByText(/trade_cal returned no open trading days/)).not.toBeInTheDocument();
   });
 
@@ -1931,11 +1931,11 @@ describe('StockScreeningPage', () => {
     expect(await screen.findByText('选股已开启')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /运行选股/ }));
 
-    const efinanceWarning = await screen.findByText('数据源降级：efinance（网络连接中断）');
+    const efinanceWarning = await screen.findByText('数据源降级：东方财富接口（网络连接中断）');
     const alert = efinanceWarning.closest('[role="alert"]');
     expect(alert).toHaveClass('max-w-full');
     expect(efinanceWarning).toBeInTheDocument();
-    expect(screen.getByText('数据源降级：akshare_em（网络连接中断）')).toBeInTheDocument();
+    expect(screen.getByText('数据源降级：AKShare（东财）（网络连接中断）')).toBeInTheDocument();
     expect(screen.queryByText(/HTTPConnectionPool/)).not.toBeInTheDocument();
     expect(screen.queryByText(/\/api\/qt\/clist\/get/)).not.toBeInTheDocument();
     expect(screen.queryByText(/RemoteDisconnected/)).not.toBeInTheDocument();
@@ -1957,7 +1957,7 @@ describe('StockScreeningPage', () => {
           reason: 'Screening pick',
           whySelected: [
             { code: 'selection_reason', text: 'Screening pick', source: 'screening', quality: 'observed' },
-            { code: 'top_factors', text: '核心因子：liquidity 92.1、value 87.4', source: 'screening', quality: 'observed' },
+            { code: 'top_factors', text: '核心因子：流动性 92.1、估值 87.4', source: 'screening', quality: 'observed' },
           ],
           whyNow: [
             { code: 'news', text: '消息：贵州茅台最新公告', source: '测试源', quality: 'observed' },
@@ -1989,12 +1989,12 @@ describe('StockScreeningPage', () => {
     expect(await screen.findByText('深度补充：1 / 1')).toBeInTheDocument();
 
     expect(screen.getByText('为什么入选')).toBeInTheDocument();
-    expect(screen.getByText('核心因子：liquidity 92.1、value 87.4')).toBeInTheDocument();
-    expect(within(screen.getByText('核心因子：liquidity 92.1、value 87.4').closest('li')!).getByText('来源：screening · 质量：observed')).toBeInTheDocument();
+    expect(screen.getByText('核心因子：流动性 92.1、估值 87.4')).toBeInTheDocument();
+    expect(within(screen.getByText('核心因子：流动性 92.1、估值 87.4').closest('li')!).getByText('来源：选股筛选 · 质量：实测数据')).toBeInTheDocument();
     expect(screen.getByText('为什么现在')).toBeInTheDocument();
     expect(screen.getByText('消息：贵州茅台最新公告')).toBeInTheDocument();
-    expect(within(screen.getByText('消息：贵州茅台最新公告').closest('li')!).getByText('来源：测试源 · 质量：observed')).toBeInTheDocument();
-    expect(within(screen.getByText('涨跌幅：+1.20%').closest('li')!).getByText('来源：realtime_quote · 质量：observed')).toBeInTheDocument();
+    expect(within(screen.getByText('消息：贵州茅台最新公告').closest('li')!).getByText('来源：测试源 · 质量：实测数据')).toBeInTheDocument();
+    expect(within(screen.getByText('涨跌幅：+1.20%').closest('li')!).getByText('来源：实时行情 · 质量：实测数据')).toBeInTheDocument();
     expect(screen.getByText('增强摘要')).toBeInTheDocument();
     expect(screen.getByText(/行情：现价 1688/)).toBeInTheDocument();
     expect(screen.getByText('相关新闻')).toBeInTheDocument();
@@ -2345,13 +2345,13 @@ describe('StockScreeningPage', () => {
     fireEvent.click(await screen.findByText('quality_value'));
     const selected = (await screen.findByText('为什么入选')).parentElement!;
     expect(within(selected).getAllByRole('listitem')).toHaveLength(4);
-    const expected = [['模型理由', 'llm', 'inferred'], ['加权因子', 'screening', 'observed'],
-      ['同文案', 'post_analyzer:scorecard', 'observed'], ['同文案', 'post_analyzer:external_http', 'inferred']];
+    const expected = [['模型理由', '大模型重排', '推断'], ['加权因子', '选股筛选', '实测数据'],
+      ['同文案', '后置评分卡', '实测数据'], ['同文案', '外部后置分析', '推断']];
     for (const [text, source, quality] of expected) {
       const row = within(selected).getByText(`来源：${source} · 质量：${quality}`).closest('li')!;
       expect(within(row).getByText(text, { exact: true })).toBeInTheDocument();
     }
-    expect(within(selected).getByText('综合质量：partial')).toBeInTheDocument();
+    expect(within(selected).getByText('综合质量：部分可用')).toBeInTheDocument();
   });
 
   it.each(['history', 'restore', 'post-analysis'])('preserves legacy run summaries with unknown provenance on %s', async (entry) => {
@@ -2374,7 +2374,7 @@ describe('StockScreeningPage', () => {
     render(<StockScreeningPage />);
     if (entry !== 'restore') fireEvent.click(await screen.findByText('quality_value'));
     expect(await screen.findByText('历史摘要（来源未记录）：旧版保存的估值理由')).toBeInTheDocument();
-    expect(screen.getByText('来源：legacy_result · 质量：unknown')).toBeInTheDocument();
+    expect(screen.getByText('来源：历史结果 · 质量：未知')).toBeInTheDocument();
     expect(screen.queryByText('暂无可验证的入选解释')).not.toBeInTheDocument();
     expect(screen.getByText('暂无带来源的价格、消息或事件证据')).toBeInTheDocument();
     expect(screen.queryByText('涨跌幅：+0.00%')).not.toBeInTheDocument();
@@ -2424,7 +2424,7 @@ describe('StockScreeningPage', () => {
     if (expandButton) fireEvent.click(expandButton);
 
     expect(await screen.findByText('暂无带来源的价格、消息或事件证据')).toBeInTheDocument();
-    expect(screen.getByText(/来源：screening · 质量：unknown/)).toBeInTheDocument();
+    expect(screen.getByText(/来源：选股筛选 · 质量：未知/)).toBeInTheDocument();
     expect(screen.queryByText('涨跌幅：+0.00%')).not.toBeInTheDocument();
   });
 

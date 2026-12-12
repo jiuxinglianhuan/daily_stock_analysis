@@ -124,7 +124,7 @@ function renderFieldControl(
   if (controlType === 'switch') {
     const checked = value.trim().toLowerCase() === 'true';
     return (
-      <label className="inline-flex cursor-pointer items-center gap-3">
+      <label className="inline-flex min-h-10 cursor-pointer items-center gap-3">
         <input
           id={controlId}
           type="checkbox"
@@ -252,7 +252,7 @@ export const SettingsField: React.FC<SettingsFieldProps> = ({
   return (
     <div
       className={cn(
-        'grid gap-3 px-4 py-4 transition-colors duration-200 md:grid-cols-[minmax(0,250px)_minmax(0,1fr)] md:gap-6',
+        'grid gap-2.5 px-3.5 py-3.5 transition-colors duration-200 sm:px-4 sm:py-4 md:grid-cols-[minmax(0,250px)_minmax(0,1fr)] md:gap-6',
         hasError ? 'bg-danger/5' : 'hover:bg-[var(--settings-surface-hover)]',
       )}
     >

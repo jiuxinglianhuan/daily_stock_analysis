@@ -57,6 +57,16 @@ def _portfolio_limitations_for_market(market: str) -> List[str]:
     ]
 
 
+def _resolve_position_name(symbol: str) -> Optional[str]:
+    """持仓中文名：静态代码映射/股票索引（本地，不发网络请求）；查不到为 None。"""
+    try:
+        from src.data.stock_index_loader import resolve_stock_name
+
+        return resolve_stock_name(symbol)
+    except Exception:
+        return None
+
+
 def _merge_portfolio_limitations(*groups: Iterable[str]) -> List[str]:
     merged: List[str] = []
     seen: Set[str] = set()
@@ -1370,6 +1380,7 @@ class PortfolioService:
             position_rows.append(
                 {
                     "symbol": symbol,
+                    "name": _resolve_position_name(symbol),
                     "market": market,
                     "currency": currency,
                     "quantity": round(qty, 8),

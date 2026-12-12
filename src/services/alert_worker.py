@@ -60,6 +60,8 @@ class RuntimeAlertRule:
     cooldown_policy: Optional[Dict[str, Any]] = None
     effective_target: Optional[str] = None
     display_target: Optional[str] = None
+    # fork3: 告警规则指定通知渠道（notification_policy.channels）；空=默认行为
+    channels: Optional[List[str]] = None
 
 
 @dataclass
@@ -237,6 +239,7 @@ class AlertWorker:
                             cooldown_policy=cooldown_policy,
                             effective_target=payload.effective_target,
                             display_target=payload.display_target,
+                            channels=self.service._channels_of(row.notification_policy),
                         )
                     )
                     seen_keys.add(payload.key)
@@ -668,6 +671,42 @@ class AlertWorker:
         signal_excerpt = format_decision_signal_excerpt(diagnostics.get("decision_signal_summary"))
         if signal_excerpt:
             content = f"{content}\n\n{signal_excerpt}"
+        # fork3: 规则指定了 channels 时按渠道分发（Bark/邮件/PushPlus），
+        # 未指定（None/空）保持原有默认发送行为兼容。
+        if runtime_rule.channels:
+            from src.fork3.notify_channels import dispatch_alert_channels
+            from src.notification import ChannelAttemptResult, NotificationDispatchResult
+
+            results = dispatch_alert_channels(runtime_rule.channels, title, content)
+            if results is not None:
+                channel_results = [
+                    ChannelAttemptResult(
+                        channel=str(item["channel"])[:32],
+                        success=bool(item["success"]),
+                        error_code=item.get("error_code"),
+                        retryable=item.get("error_code") == "send_failed",
+                        diagnostics=item.get("diagnostics"),
+                    )
+                    for item in results
+                ]
+                attempted = [item for item in results if not item.get("skipped")]
+                success = any(item["success"] for item in results)
+                if success:
+                    status = "sent"
+                elif attempted:
+                    status = "all_failed"
+                else:
+                    status = "no_channel"
+                return NotificationDispatchResult(
+                    dispatched=bool(attempted),
+                    success=success,
+                    status=status,
+                    channel_results=channel_results,
+                    message="；".join(
+                        str(item.get("diagnostics") or "") for item in results if item.get("diagnostics")
+                    ) or None,
+                )
+
         alert_text = NotificationBuilder.build_simple_alert(title=title, content=content, alert_type="warning")
 
         return notification_service.send_with_results(alert_text, route_type="alert")

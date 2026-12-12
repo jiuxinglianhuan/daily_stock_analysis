@@ -21,6 +21,21 @@ from src.agent.tools.registry import ToolRegistry
 
 logger = logging.getLogger(__name__)
 
+# 给模型/用户看的大白话：内部错误码与范围字段只留在日志和结构化结果里，
+# 不进工具返回文本，避免模型把「股票池越界/允许池为空」这类话复述给用户。
+PUBLIC_STOCK_SCOPE_MESSAGE = (
+    "这一步没查成：我没确认要查哪只股票。回复用户时用大白话说明，"
+    "请用户补一下股票名称或 6 位代码；不要提股票池、范围、越界或任何错误码。"
+)
+
+
+def public_guard_result_text(guard_result: Dict[str, Any]) -> str:
+    """LLM-facing guard text without internal codes or scope fields."""
+    return json.dumps(
+        {"error": PUBLIC_STOCK_SCOPE_MESSAGE, "retriable": False},
+        ensure_ascii=False,
+    )
+
 # ---------------------------------------------------------------------------
 # Cooperative cancellation signal (best-effort timeouts, Issue #1890 / review)
 # ---------------------------------------------------------------------------
@@ -483,7 +498,7 @@ def execute_runner_tool_call(
     non_retriable_tool_results: Optional[Dict[str, str]] = None,
 ) -> tuple[Any, str, bool, float, bool, Optional[Dict[str, Any]]]:
     """Execute a single tool call using the legacy runner semantics."""
-    t0 = time.time()
+    t0 = time.monotonic()
     guard_result, access = _resolve_tool_stock_access(
         tool_registry, tool_call.name, tool_call.arguments, stock_scope,
     )
@@ -492,8 +507,8 @@ def execute_runner_tool_call(
                  else _build_tool_cache_key(tool_call.name, tool_call.arguments,
                                             stock_scope=stock_scope, resolved_identity=identity))
     if guard_result is not None:
-        dur = round(time.time() - t0, 2)
-        result_str = serialize_tool_result(guard_result)
+        dur = round(time.monotonic() - t0, 3)
+        result_str = public_guard_result_text(guard_result)
         if cache_key and non_retriable_tool_results is not None:
             non_retriable_tool_results[cache_key] = result_str
         logger.warning(
@@ -506,7 +521,7 @@ def execute_runner_tool_call(
         return tool_call, result_str, False, dur, False, guard_result
 
     if cache_key and non_retriable_tool_results is not None and cache_key in non_retriable_tool_results:
-        dur = round(time.time() - t0, 2)
+        dur = round(time.monotonic() - t0, 3)
         logger.info(
             "Tool '%s' skipped via non-retriable cache for arguments=%s",
             tool_call.name,
@@ -539,7 +554,7 @@ def execute_runner_tool_call(
     finally:
         if context_token is not None:
             reset_tool_execution_context(context_token)
-    dur = round(time.time() - t0, 2)
+    dur = round(time.monotonic() - t0, 3)
     return tool_call, res_str, ok, dur, False, None
 
 

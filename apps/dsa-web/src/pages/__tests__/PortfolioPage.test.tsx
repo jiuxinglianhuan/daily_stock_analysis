@@ -30,6 +30,8 @@ const {
   analyzePosition,
   listDecisionSignals,
   getLatestDecisionSignals,
+  getQuote,
+  getTradingDay,
 } = vi.hoisted(() => ({
   getAccounts: vi.fn(),
   getSnapshot: vi.fn(),
@@ -52,12 +54,21 @@ const {
   analyzePosition: vi.fn(),
   listDecisionSignals: vi.fn(),
   getLatestDecisionSignals: vi.fn(),
+  getQuote: vi.fn(),
+  getTradingDay: vi.fn(),
 }));
 
 vi.mock('../../api/decisionSignals', () => ({
   decisionSignalsApi: {
     list: listDecisionSignals,
     getLatest: getLatestDecisionSignals,
+  },
+}));
+
+vi.mock('../../api/stocks', () => ({
+  stocksApi: {
+    getQuote,
+    getTradingDay,
   },
 }));
 
@@ -97,6 +108,7 @@ vi.mock('recharts', () => ({
 type AccountItem = {
   id: number;
   name: string;
+  kind?: string;
   market?: 'cn' | 'hk' | 'us' | 'jp' | 'kr' | 'tw';
   baseCurrency?: string;
 };
@@ -106,6 +118,7 @@ function makeAccounts(items: AccountItem[] = [{ id: 1, name: 'Main' }]) {
     accounts: items.map((item) => ({
       id: item.id,
       name: item.name,
+      kind: item.kind ?? null,
       broker: 'Demo',
       market: item.market ?? 'us',
       baseCurrency: item.baseCurrency ?? 'CNY',
@@ -334,6 +347,8 @@ describe('PortfolioPage FX refresh', () => {
       analysisPhase: 'auto',
     });
     getLatestDecisionSignals.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 1 });
+    getQuote.mockResolvedValue({ stockCode: '000657', stockName: '中钨高新', currentPrice: 35.6 });
+    getTradingDay.mockResolvedValue({ date: '2026-12-11', market: 'cn', isTradingDay: true });
   });
 
   function renderEnglishPage() {
@@ -1821,7 +1836,7 @@ describe('PortfolioPage FX refresh', () => {
     await waitFor(() => expect(deleteAccount).toHaveBeenCalledWith(1));
     await waitFor(() => expect(getAccounts).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByText('Main (#1)')).not.toBeInTheDocument());
-    expect(screen.getByRole('option', { name: 'Alt (#2)' })).toBeInTheDocument();
+    expect(screen.getAllByRole('option', { name: 'Alt (#2)' }).length).toBeGreaterThan(0);
   });
 
   it('ignores stale getSnapshot responses when switching accounts', async () => {
@@ -1983,9 +1998,9 @@ describe('PortfolioPage FX refresh', () => {
       fireEvent.change(accountSelect, { target: { value: '1' } });
       await waitFor(() => expect(screen.getByRole('button', { name: '提交交易' })).toBeEnabled());
 
-      fireEvent.change(screen.getByPlaceholderText('股票代码（例如 600519）'), { target: { value: '600519' } });
-      fireEvent.change(screen.getByPlaceholderText('数量（必填）'), { target: { value: '100' } });
-      fireEvent.change(screen.getByPlaceholderText('成交价（必填）'), { target: { value: '1800' } });
+      fireEvent.change(screen.getAllByPlaceholderText('6 位代码，例如 000657')[0], { target: { value: '600519' } });
+      fireEvent.change(screen.getByPlaceholderText('例如 1000'), { target: { value: '100' } });
+      fireEvent.change(screen.getByPlaceholderText('例如 35.60'), { target: { value: '1800' } });
 
       const submitTradeButton = screen.getByRole('button', { name: '提交交易' });
       fireEvent.click(submitTradeButton);
@@ -2223,5 +2238,56 @@ describe('PortfolioPage FX refresh', () => {
     expect(await screen.findByText(/TRADE_B/)).toBeInTheDocument();
     expect(screen.queryByText('流水加载失败')).not.toBeInTheDocument();
     expect(screen.queryByText('暂无流水')).not.toBeInTheDocument();
+  });
+
+  it('manual entry defaults to the real account, shows name+price, note and non-trading hint', async () => {
+    getAccounts.mockResolvedValue(makeAccounts([
+      { id: 2, name: 'M26模拟盘', kind: 'sim' },
+      { id: 1, name: '真实持仓', kind: 'real' },
+    ]));
+    getSnapshot.mockImplementation(async ({ accountId }: { accountId?: number } = {}) => makeSnapshot({
+      accountId,
+      fxStale: false,
+      positions: [makePosition({ symbol: '000657', name: '中钨高新' })],
+    }));
+
+    render(<PortfolioPage />);
+    await waitForInitialLoad();
+
+    // 持仓表显示中文名，不再是「名称未提供」
+    expect(await screen.findByText('中钨高新')).toBeInTheDocument();
+    expect(screen.queryByText('名称未提供')).not.toBeInTheDocument();
+
+    // 三张录入表单的账户下拉默认真实持仓（id=1），哪怕它排在模拟账户后面
+    const entrySelects = screen.getAllByLabelText('录入账户') as HTMLSelectElement[];
+    expect(entrySelects).toHaveLength(3);
+    entrySelects.forEach((select) => expect(select.value).toBe('1'));
+
+    // 输满 6 位代码自动出中文名 + 现价确认
+    fireEvent.change(screen.getAllByPlaceholderText('6 位代码，例如 000657')[0], { target: { value: '000657' } });
+    expect(await screen.findByText(/中钨高新（000657） · 现价 35\.600 元/)).toBeInTheDocument();
+
+    // 周六录入提示非交易日
+    const dateInputs = document.querySelectorAll('input[type="date"]');
+    fireEvent.change(dateInputs[0], { target: { value: '2026-12-12' } });
+    expect((await screen.findAllByText('非交易日，价格为最近收盘。')).length).toBeGreaterThan(0);
+
+    // 必填校验中文文案（数量未填）
+    fireEvent.click(screen.getByRole('button', { name: '提交交易' }));
+    expect(await screen.findByText('数量必须大于 0，请填写股数。')).toBeInTheDocument();
+    expect(createTrade).not.toHaveBeenCalled();
+
+    // 填齐 + 备注后提交到真实账户，备注一并带上
+    fireEvent.change(screen.getByPlaceholderText('例如 1000'), { target: { value: '1000' } });
+    fireEvent.change(screen.getByPlaceholderText('例如 35.60'), { target: { value: '35.6' } });
+    fireEvent.change(screen.getByPlaceholderText('例如 正T买入'), { target: { value: '正T买入' } });
+    fireEvent.click(screen.getByRole('button', { name: '提交交易' }));
+    await waitFor(() => expect(createTrade).toHaveBeenCalledWith(expect.objectContaining({
+      accountId: 1,
+      symbol: '000657',
+      quantity: 1000,
+      price: 35.6,
+      note: '正T买入',
+    })));
   });
 });

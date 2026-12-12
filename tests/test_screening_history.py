@@ -583,8 +583,12 @@ class ScreeningHistoryTestCase(unittest.TestCase):
             [
                 "Snapshot source fallback: efinance: request timed out",
                 "LLM ranking failed: fell back to screen_score",
+                # 候选行业全空时明说原因，界面标注「行业数据缺失」
+                "Industry data missing: snapshot source provides no industry "
+                "and industry enrichment is not enabled",
             ],
         )
+        self.assertTrue(response["history_saved"])
         self.assertEqual(
             response["degradation"],
             [

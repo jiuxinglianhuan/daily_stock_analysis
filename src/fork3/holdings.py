@@ -10,7 +10,7 @@ fork3.1 规则（文档化，勿随意改）：
   总览真实区只算 kind='real' 且 is_active 的账户；已删账户的残留
   持仓行因账户不存在而排除，真实与模拟永不相加。
 - 防双算：portfolio_positions 唯一键含 cost_method（fifo/avg 各一行），
-  全表 SUM 会把 9100 股算成 18200。按 (account_id, symbol, market,
+  全表 SUM 会把 1000 股算成 2000。按 (account_id, symbol, market,
   currency) 只取一行：优先 avg（摊薄成本，与券商口径一致），
   其次 updated_at 最新。现金取每账户最新日期快照同样去重。
 - 触发点同时接受 {label, price, action, shares} 与
@@ -429,17 +429,9 @@ def _stock_name(conn, code: str) -> str:
         if row and str(row["name"]).strip() != code:
             return str(row["name"]).strip()
     try:
-        from src.data.stock_mapping import STOCK_NAME_MAP, lookup_static_stock_name
+        from src.data.stock_index_loader import resolve_stock_name
 
-        name = lookup_static_stock_name(code, STOCK_NAME_MAP)
-        if name and str(name).strip() != code:
-            return str(name).strip()
-    except Exception:
-        pass
-    try:
-        from src.data.stock_index_loader import get_index_stock_name
-
-        name = get_index_stock_name(code)
+        name = resolve_stock_name(code)
         if name and str(name).strip() != code:
             return str(name).strip()
     except Exception:

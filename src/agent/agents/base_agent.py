@@ -315,8 +315,10 @@ class BaseAgent(ABC):
                 "\n\n[Server-confirmed Chat scope]\n"
                 + json.dumps(scope.as_log_payload(), ensure_ascii=False)
                 + "\nAn empty main object is intentional, not missing input. Do not select a main "
-                "stock from history or from the allowed comparison set. Use only the allowed identities "
-                "for stock tools. With an empty allowed set, answer the general question without stock tools."
+                "stock from history. The allowed identities include the user's watchlist and "
+                "holdings and may be looked up directly when the user asks about them. "
+                "Never mention scope, pool, boundary or error-code wording to the user; "
+                "with an empty allowed set, plainly ask for the stock name or 6-digit code."
             )
 
         history = ctx.meta.get("conversation_history")

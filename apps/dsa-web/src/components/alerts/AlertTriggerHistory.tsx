@@ -108,7 +108,7 @@ function renderPhaseQuality(trigger: AlertTriggerItem, language: UiLanguage): Re
       ) : null}
       {quality ? <div className="text-xs text-secondary-text">{text.qualityPrefix}{quality}</div> : null}
       {limitations.length ? (
-        <div className="max-w-[180px] text-xs text-muted-text">{limitations.join(text.limitationSeparator)}</div>
+        <div className="max-w-[180px] break-words text-xs text-muted-text">{limitations.join(text.limitationSeparator)}</div>
       ) : null}
     </div>
   );
@@ -133,8 +133,9 @@ export const AlertTriggerHistory: React.FC<AlertTriggerHistoryProps> = ({ trigge
           description={text.emptyDescription}
         />
       ) : null}
-      {!isLoading && triggers.length > 0 ? (
-        <div className="overflow-x-auto">
+      {!isLoading && triggers.length > 0 ? (<>
+        <p className="table-scroll-hint">表格可左右滑动查看 →</p>
+        <div className="table-scroll">
           <table className="w-full min-w-[860px] text-left text-sm">
             <thead className="border-b border-border/60 text-xs uppercase text-muted-text">
               <tr>
@@ -174,6 +175,7 @@ export const AlertTriggerHistory: React.FC<AlertTriggerHistoryProps> = ({ trigge
             </tbody>
           </table>
         </div>
+        </>
       ) : null}
     </Card>
   );

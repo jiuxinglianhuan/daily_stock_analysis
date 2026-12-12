@@ -159,3 +159,38 @@ def test_trusted_device_remember_revoke_and_unchecked(client):
     assert resp.status_code == 200
     assert "dsa_trusted_device=" not in resp.headers.get("set-cookie", "")
     assert device.get("/api/v1/fork3/trusted-devices").json()["devices"] == []
+
+
+def test_notify_channels_session_and_key_access(client, monkeypatch):
+    """渠道设置：未登录 401；网页会话可读可写；read 密钥只读。
+
+    响应须同时带 channels 对象与顶层 bark/email/pushplus，
+    已上线前端解析器只认后者，缺了会误报「读不到已保存的渠道设置」。
+    """
+    monkeypatch.delenv("BARK_URL", raising=False)
+    monkeypatch.delenv("BARK_KEY", raising=False)
+    assert client.get("/api/v1/fork3/notify/channels").status_code == 401
+
+    assert _login(client).status_code == 200
+    resp = client.get("/api/v1/fork3/notify/channels")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["channels"]["bark"] == {"enabled": True, "configured": False}
+    assert data["bark"] == data["channels"]["bark"]
+    assert data["email"] == data["channels"]["email"]
+    assert data["pushplus"] == data["channels"]["pushplus"]
+
+    put = client.put("/api/v1/fork3/notify/channels",
+                     json={"channels": {"email": True, "bark": False}})
+    assert put.status_code == 200
+    assert put.json()["channels"]["email"]["enabled"] is True
+    assert put.json()["bark"]["enabled"] is False
+    assert client.get("/api/v1/fork3/notify/channels").json()["email"]["enabled"] is True
+
+    created = client.post("/api/v1/fork3/api-keys", json={"name": "ro", "scope": "read"})
+    key_client = TestClient(client.app)
+    headers = {"X-API-Key": created.json()["api_key"]}
+    assert key_client.get("/api/v1/fork3/notify/channels", headers=headers).status_code == 200
+    assert key_client.put("/api/v1/fork3/notify/channels",
+                          json={"channels": {"bark": True}},
+                          headers=headers).status_code == 403

@@ -19,6 +19,7 @@ from src.agent.tools.execution import (
     redact_external_tool_result,
     redact_diagnostic_value,
     reset_tool_execution_context,
+    public_guard_result_text,
     serialize_tool_result,
 )
 from src.agent.tools.registry import (
@@ -133,7 +134,7 @@ class ToolSurface:
                 return self._error_result(
                     tool_name=tool_name,
                     code="stock_scope_violation",
-                    message="Tool call requires an explicit stock scope.",
+                    message="我没确认要查哪只股票，麻烦补一下股票名称或 6 位代码。",
                     started_at=started_at,
                     context=ctx,
                     retriable=False,
@@ -150,17 +151,15 @@ class ToolSurface:
                 ctx.stock_scope,
             )
         if guard_result is not None:
-            result_text = serialize_tool_result(guard_result)
+            result_text = public_guard_result_text(guard_result)
             return self._error_result(
                 tool_name=tool_name,
                 code=guard_result["error"],
-                message=("Accepted stock identity cannot be reliably validated."
+                message=("这只股票我没能确认，麻烦补一下股票名称或 6 位代码。"
                          if guard_result["error"] == "stock_identity_unavailable"
-                         else "Tool does not support this target."
-                         if guard_result["error"] == "stock_tool_unsupported"
-                         else "Tool target applicability is not declared."
-                         if guard_result["error"] == "stock_tool_contract_unknown"
-                         else "Tool call is outside the allowed stock scope."),
+                         else "这个查法不适用于这只股票，换个问法试试。"
+                         if guard_result["error"] in ("stock_tool_unsupported", "stock_tool_contract_unknown")
+                         else "我没确认要查哪只股票，麻烦补一下股票名称或 6 位代码。"),
                 started_at=started_at,
                 context=ctx,
                 retriable=False,

@@ -451,11 +451,18 @@ async def methods_upsert(body: MethodRequest):
 
 # ---- 通知渠道 --------------------------------------------------------------
 
+def _notify_channels_payload(channels: dict) -> dict:
+    # channels 为正式契约；顶层同名键为兼容已上线前端解析
+    # （其 parseNotifyChannels 只认 channels 数组或顶层 bark/email/pushplus，
+    # 认不出 channels 对象时会误报「读不到已保存的渠道设置」）。
+    return {"channels": channels, **channels}
+
+
 @router.get("/notify/channels", summary="通知渠道开关（Bark/邮件/PushPlus）")
 async def notify_channels_get():
     from src.fork3.notify_channels import get_notify_channels
 
-    return {"channels": get_notify_channels()}
+    return _notify_channels_payload(get_notify_channels())
 
 
 @router.put("/notify/channels", summary="设置通知渠道开关")
@@ -463,7 +470,7 @@ async def notify_channels_put(body: NotifyChannelsRequest):
     from src.fork3.notify_channels import set_notify_channels
 
     try:
-        return {"channels": set_notify_channels(body.channels)}
+        return _notify_channels_payload(set_notify_channels(body.channels))
     except ValueError as exc:
         return _unprocessable(str(exc))
 

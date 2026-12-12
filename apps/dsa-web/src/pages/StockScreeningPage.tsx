@@ -145,7 +145,7 @@ const readPersistedScreenTask = (): PersistedScreenTask | null => {
       runId: typeof parsed.runId === 'string' && parsed.runId.trim() ? parsed.runId : undefined,
       market: typeof parsed.market === 'string' && parsed.market.trim() ? parsed.market : 'cn',
       strategy: typeof parsed.strategy === 'string' && parsed.strategy.trim() ? parsed.strategy : 'dual_low',
-      maxResults: Number.isFinite(restoredMaxResults) ? Math.min(100, Math.max(1, restoredMaxResults)) : 3,
+      maxResults: Number.isFinite(restoredMaxResults) ? Math.min(100, Math.max(1, restoredMaxResults)) : 10,
     };
   } catch {
     return null;
@@ -284,7 +284,7 @@ const getCandidateReason = (language: UiLanguage, item: ScreeningCandidate) => {
     return item.reason || item.llmThesis || SCREENING_TEXT[language].llmDone;
   }
   if (item.reason) {
-    return item.reason;
+    return localizeLabel(language, item.reason, item.reason);
   }
   const summaries = item.postAnalysisSummaries || {};
   const summary = Object.values(summaries).find((value) => typeof value === 'string' && value.trim());
@@ -294,9 +294,45 @@ const getCandidateReason = (language: UiLanguage, item: ScreeningCandidate) => {
   return SCREENING_TEXT[language].noSummary;
 };
 
+const ZH_LABELS: Record<string, string> = {
+  unknown: '未知', observed: '实测数据', inferred: '推断', partial: '部分可用', ok: '完整',
+  legacy_result: '历史结果', factor: '因子评分', llm: '大模型重排', snapshot: '全市场快照',
+  daily: '日线数据', news: '新闻', events: '事件', fundamentals: '基本面', quote: '行情',
+  buy: '买入', sell: '卖出', hold: '持有', watch: '观察', avoid: '回避', reduce: '减仓',
+  add: '加仓', neutral: '中性', positive: '偏多', negative: '偏空',
+  low: '低', medium: '中', high: '高',
+  value_quality: '估值质量', quality: '质量', growth: '成长', profitability: '盈利能力',
+  safety: '安全性', volatility: '波动', trend: '趋势', capital_heat: '资金热度',
+  dual_low: '双低', shrink_pullback: '缩量回踩',
+  screening: '选股筛选', realtime_quote: '实时行情', liquidity: '流动性', value: '估值', momentum: '动量',
+  stability: '稳定性', reversal: '反转', activity: '活跃度', size: '规模',
+  tushare: 'Tushare 数据源', sina: '新浪财经', efinance: '东方财富接口',
+  akshare_em: 'AKShare（东财）', em_datacenter: '东方财富数据中心', baostock: 'BaoStock 数据源',
+  eastmoney: '东方财富', cn: 'A股', us: '美股', hk: '港股',
+};
+
+/** 英文内部标签转中文大白话；认不出的英文代码在中文界面不直接甩给用户。 */
+const localizeLabel = (language: UiLanguage, value: unknown, fallback = '未知'): string => {
+  const text = String(value ?? '').trim();
+  if (!text) return fallback;
+  if (language === 'en') return text;
+  const mapped = Object.prototype.hasOwnProperty.call(ZH_LABELS, text.toLowerCase()) ? ZH_LABELS[text.toLowerCase()] : undefined;
+  if (mapped) return mapped;
+  if (/^post_analyzer:scorecard$/i.test(text)) return '后置评分卡';
+  if (/^post_analyzer:external_http$/i.test(text)) return '外部后置分析';
+  if (/^post_analyzer:/i.test(text)) return '后置分析';
+  if (/[\u4e00-\u9fff]/.test(text)) {
+    // 混合文案里的英文因子名也换掉，如「本地后置评分: value_quality」
+    return text.replace(/[a-z][a-z0-9_]+/gi, (token) => (Object.prototype.hasOwnProperty.call(ZH_LABELS, token.toLowerCase()) ? ZH_LABELS[token.toLowerCase()] : token));
+  }
+  return fallback;
+};
+
 const getSignal = (language: UiLanguage, item: ScreeningCandidate) => {
   const rawSignal = item.raw.action ?? item.raw.signal ?? item.raw.recommendation;
-  return typeof rawSignal === 'string' && rawSignal.trim() ? rawSignal : SCREENING_TEXT[language].watch;
+  return typeof rawSignal === 'string' && rawSignal.trim()
+    ? localizeLabel(language, rawSignal, SCREENING_TEXT[language].watch)
+    : SCREENING_TEXT[language].watch;
 };
 
 const getFactorEntries = (item: ScreeningCandidate) =>
@@ -329,14 +365,25 @@ const ExplanationItems = ({ items, emptyText }: { items?: ScreeningExplanationIt
     <ul className="mt-2 space-y-2">
       {items.map((item, index) => (
         <li key={`${item.code}-${item.source}-${index}`} className="rounded-lg border border-border/50 bg-background/30 p-2">
-          <p className="text-sm leading-6 text-foreground">{item.text}</p>
+          <p className="text-sm leading-6 text-foreground">{localizeLabel(language, item.text, item.text)}</p>
           <p className="mt-1 text-xs text-secondary-text">
-            {SCREENING_TEXT[language].sourceLabel}{item.source || 'unknown'} {SCREENING_TEXT[language].qualityLabel}{item.quality || 'unknown'}
+            {SCREENING_TEXT[language].sourceLabel}{localizeLabel(language, item.source)} {SCREENING_TEXT[language].qualityLabel}{localizeLabel(language, item.quality)}
           </p>
         </li>
       ))}
     </ul>
   );
+};
+
+const TRUSTED_NEWS_SOURCES = ['东方财富', '财联社', '证券时报', '中国证券报', '上海证券报', '证券日报', '巨潮', '上交所', '深交所', '北交所', '新浪财经', '第一财经', '界面新闻', '澎湃', '财新', '同花顺', 'eastmoney', 'cninfo', 'reuters', 'bloomberg'];
+const LOW_QUALITY_NEWS_PATTERN = /配资|荐股|内部消息|稳赚|明日涨停|涨停预测|牛股推荐|加微信|加群|免费诊股|seo|spam/i;
+
+type NewsQuality = 'trusted' | 'unknown' | 'low';
+const classifyNews = (item: { title?: string; snippet?: string; source?: string; url?: string }): NewsQuality => {
+  const hay = `${item.source || ''} ${item.url || ''} ${item.title || ''}`;
+  if (LOW_QUALITY_NEWS_PATTERN.test(hay)) return 'low';
+  if (TRUSTED_NEWS_SOURCES.some((name) => hay.toLowerCase().includes(name.toLowerCase()))) return 'trusted';
+  return 'unknown';
 };
 
 const toMessageList = (values: string[] | undefined) =>
@@ -360,8 +407,23 @@ const summarizeScreeningDiagnostic = (language: UiLanguage, detail: string) => {
   if (/call_failed/i.test(detail)) {
     return SCREENING_TEXT[language].modelFailed;
   }
-  if (/trade_cal returned no open trading days/i.test(detail)) {
-    return SCREENING_TEXT[language].calendarEmpty;
+  if (/trade_cal returned no open trading days|trade_cal/i.test(detail)) {
+    return language === 'en'
+      ? 'the Tushare trading calendar returned no open days, so a backup data source was used; results are still usable, dates follow the backup source'
+      : 'Tushare 交易日历没拿到开市日，已自动换备用数据源；结果还能看，日期以备用数据源为准';
+  }
+  if (/missing .*api key|GEMINI_API_KEY|GOOGLE_API_KEY|gemini_api_key/i.test(detail)) {
+    return SCREENING_TEXT[language].missingLlmKey;
+  }
+  if (/fell back to screen_score|falling back to screen_score|LLM ranking failed/i.test(detail)) {
+    return language === 'en'
+      ? 'AI reranking did not finish, so candidates keep the factor-score ranking; usable, just without the AI second pass'
+      : '大模型重排没成功，已改用因子评分排名；结果还能看，只是没经过大模型二次筛选';
+  }
+  if (/industry.*(empty|missing|unavailable)|no industry/i.test(detail)) {
+    return language === 'en'
+      ? 'industry data was not provided by the data source'
+      : '数据源没提供行业信息，行业一栏会显示缺失，不影响评分排名';
   }
   if (/too many requests|rate limit|http\s*429/i.test(detail)) {
     return SCREENING_TEXT[language].rateLimited;
@@ -386,6 +448,9 @@ const summarizeScreeningDiagnostic = (language: UiLanguage, detail: string) => {
     .replace(/https?:\/\/\S+/gi, 'URL')
     .replace(/\bwith url:\s*\S+/gi, 'with url: URL')
     .replace(/\burl:\s*\S+/gi, 'url: URL');
+  if (language !== 'en' && !/[\u4e00-\u9fff]/.test(withoutUrl)) {
+    return '数据源返回异常，已自动降级处理（英文详情已省略，不影响看结果）';
+  }
   return truncateMessageDetail(withoutUrl);
 };
 
@@ -453,14 +518,17 @@ const formatScreenMessage = (language: UiLanguage, value: string) => {
   if (snapshotFallback) {
     const parsed = parseSourceDiagnostic(snapshotFallback[1]);
     if (parsed) {
-      return screeningText(language, 'sourceFallback', { source: parsed.source, detail: summarizeScreeningDiagnostic(language, parsed.detail) });
+      return screeningText(language, 'sourceFallback', { source: localizeLabel(language, parsed.source, parsed.source), detail: summarizeScreeningDiagnostic(language, parsed.detail) });
     }
     return screeningText(language, 'sourceFallbackDetail', { detail: summarizeScreeningDiagnostic(language, snapshotFallback[1]) });
   }
 
   const parsed = parseSourceDiagnostic(value);
   if (parsed && KNOWN_SNAPSHOT_SOURCES.has(parsed.source.toLowerCase())) {
-    return screeningText(language, 'sourceFallback', { source: parsed.source, detail: summarizeScreeningDiagnostic(language, parsed.detail) });
+    return screeningText(language, 'sourceFallback', { source: localizeLabel(language, parsed.source, parsed.source), detail: summarizeScreeningDiagnostic(language, parsed.detail) });
+  }
+  if (language !== 'en' && !/[\u4e00-\u9fff]/.test(value)) {
+    return `数据源提示：${summarizeScreeningDiagnostic(language, value)}`;
   }
   return truncateMessageDetail(value);
 };
@@ -927,7 +995,7 @@ const StockScreeningPage: React.FC = () => {
   const [market, setMarket] = useState(restoredTask?.market || 'cn');
   const [strategy, setStrategy] = useState(restoredTask?.strategy || 'dual_low');
   const [strategies, setStrategies] = useState<ScreeningStrategy[]>([]);
-  const [maxResults, setMaxResults] = useState(restoredTask?.maxResults || 3);
+  const [maxResults, setMaxResults] = useState(restoredTask?.maxResults || 10);
   const [candidates, setCandidates] = useState<ScreeningCandidate[]>([]);
   const [hotspots, setHotspots] = useState<ScreeningHotspot[]>([]);
   const [hotspotsUpdatedAt, setHotspotsUpdatedAt] = useState<string | null>(null);
@@ -949,6 +1017,7 @@ const StockScreeningPage: React.FC = () => {
   const [enabling, setEnabling] = useState(false);
   const [historyRuns, setHistoryRuns] = useState<ScreeningRunSummary[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyRefreshedAt, setHistoryRefreshedAt] = useState<Date | null>(null);
   const [historyError, setHistoryError] = useScreeningMessage(language);
   const [restoreResolved, setRestoreResolved] = useState(() => !restoredTask?.runId);
   // 标记当前 strategy 是否来自历史 run（刷新自动恢复或手动历史选择）的上下文同步。
@@ -962,9 +1031,19 @@ const StockScreeningPage: React.FC = () => {
   const [taskProgress, setTaskProgress] = useState(restoredTask?.taskId ? 10 : 0);
   const [taskMessage, setTaskMessage] = useScreeningMessage(language, (language) => restoredTask?.taskId ? SCREENING_TEXT[language].restoringTask : '');
   const [candidateQuery, setCandidateQuery] = useState('');
+
   const [candidateRiskFilter, setCandidateRiskFilter] = useState<CandidateRiskFilter>('all');
   const [candidateSortKey, setCandidateSortKey] = useState<CandidateSortKey>('default');
   const [comparedCodes, setComparedCodes] = useState<string[]>([]);
+  const [screenStartedAt, setScreenStartedAt] = useState<number | null>(restoredTask?.taskId ? Date.now() : null);
+  const [screenElapsedSec, setScreenElapsedSec] = useState(0);
+  useEffect(() => {
+    if (!loading || !screenStartedAt) return undefined;
+    const timer = window.setInterval(() => {
+      setScreenElapsedSec(Math.max(0, Math.floor((Date.now() - screenStartedAt) / 1000)));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [loading, screenStartedAt]);
 
   const copy = SCREENING_TEXT[language];
   const qcopy = SCREENING_QUANT_TEXT[language];
@@ -1077,6 +1156,7 @@ const StockScreeningPage: React.FC = () => {
     try {
       const result = await screeningApi.getHistory({ limit: 10 });
       setHistoryRuns(result.runs || []);
+      setHistoryRefreshedAt(new Date());
     } catch (err) {
       setHistoryError((language) => formatScreeningApiError(language, err, SCREENING_TEXT[language].historyLoadFailed));
     } finally {
@@ -1252,7 +1332,7 @@ const StockScreeningPage: React.FC = () => {
       const retainedTopic = Boolean(currentTopic && nextHotspots.some((item) => item.topic === currentTopic));
       const nextTopic = retainedTopic ? currentTopic : null;
       setHotspots(nextHotspots);
-      setHotspotsUpdatedAt(result.cachedAt || (nextHotspots.length > 0 ? new Date().toISOString() : null));
+      setHotspotsUpdatedAt(refresh ? new Date().toISOString() : (result.cachedAt || (nextHotspots.length > 0 ? new Date().toISOString() : null)));
       setSelectedHotspotTopic(nextTopic);
       selectedHotspotTopicRef.current = nextTopic;
       setHotspotDetailError(null);
@@ -1470,6 +1550,9 @@ const StockScreeningPage: React.FC = () => {
       if (task.status === 'completed') {
         if (task.result) {
           applyScreenResult(task.result);
+          // 本次运行已落库，立即刷新历史列表（此前只在进页面时加载，
+          // 跑完不刷新会显得「没进历史」）
+          void loadHistory();
           setError(null);
           // 持久化 runId：刷新后优先从 history API 恢复结果，而非依赖内存 task
           const completedRunId = task.result.runId || screenMeta?.runId;
@@ -1542,7 +1625,7 @@ const StockScreeningPage: React.FC = () => {
         window.clearTimeout(timer);
       }
     };
-  }, [activeTaskId, applyScreenResult, clearScreeningResults, restoreResolved, market, strategy, maxResults, screenMeta?.runId, setError, setTaskMessage]);
+  }, [activeTaskId, applyScreenResult, clearScreeningResults, restoreResolved, market, strategy, maxResults, screenMeta?.runId, setError, setTaskMessage, loadHistory]);
 
   const handleEnable = async () => {
     setEnabling(true);
@@ -1595,6 +1678,8 @@ const StockScreeningPage: React.FC = () => {
     // 解除自动恢复门闩，保证刚提交的任务轮询立即可启动。
     historyRunRequestIdRef.current += 1;
     setRestoreResolved(true);
+    setScreenStartedAt(Date.now());
+    setScreenElapsedSec(0);
     setLoading(true);
     setError(null);
     setScreenMeta(null);
@@ -1625,7 +1710,7 @@ const StockScreeningPage: React.FC = () => {
           <span className="grid h-7 w-7 place-items-center rounded-full border-2 border-cyan text-cyan shadow-[0_0_24px_hsl(var(--primary)/0.18)]">
             <PlusCircle className="h-4 w-4" />
           </span>
-          <h1 className="text-2xl font-bold tracking-normal text-foreground">{copy.title}</h1>
+          <h1 className="text-[22px] font-bold leading-7 tracking-normal text-foreground">{copy.title}</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -1639,7 +1724,7 @@ const StockScreeningPage: React.FC = () => {
               target="_blank"
               rel="noopener noreferrer"
               aria-label={copy.alphaSiftAria}
-              className="inline-flex w-fit items-center gap-2 rounded-2xl border border-border/70 bg-card/80 px-4 py-2 text-sm font-bold text-foreground shadow-soft-card transition-colors hover:border-cyan/50 hover:text-cyan"
+              className="inline-flex min-h-10 w-fit items-center gap-2 rounded-2xl border border-border/70 bg-card/80 px-3.5 py-2 text-sm font-bold text-foreground shadow-soft-card transition-colors hover:border-cyan/50 hover:text-cyan"
             >
               <Compass className="h-4 w-4 text-cyan" aria-hidden="true" />
               <span>{copy.alphaSiftLabel}</span>
@@ -1647,7 +1732,7 @@ const StockScreeningPage: React.FC = () => {
             </a>
           </Tooltip>
 
-          <div className="inline-flex w-fit items-center gap-2 rounded-2xl border border-border/70 bg-card/80 px-4 py-2 text-sm shadow-soft-card">
+          <div className="inline-flex min-h-10 w-fit items-center gap-2 rounded-2xl border border-border/70 bg-card/80 px-3.5 py-2 text-sm shadow-soft-card">
             <span className={`h-2.5 w-2.5 rounded-full ${isScreeningEnabled ? 'bg-success' : 'bg-warning'}`} />
             <span className="font-medium text-secondary-text">{statusText}</span>
           </div>
@@ -1756,7 +1841,7 @@ const StockScreeningPage: React.FC = () => {
             {copy.emptyHotspots}
           </div>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {hotspots.map((item, index) => {
               const selected = selectedHotspotTopic === item.topic;
               const strength = getHotspotStrength(language, item, index);
@@ -1871,7 +1956,7 @@ const StockScreeningPage: React.FC = () => {
 
             {hotspotDetail && hasHotspotDetailDegradation(hotspotDetail) ? (
               <details className="mb-3 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
-                <summary className="cursor-pointer font-semibold">{copy.degradedDetails}</summary>
+                <summary className="flex min-h-10 cursor-pointer items-center font-semibold">{copy.degradedDetails}</summary>
                 <div className="mt-2 space-y-1 leading-5">
                   {(hotspotDetail.missingFields || []).length > 0 ? (
                     <p>{copy.missingLabel}{getHotspotMissingFieldLabels(language, hotspotDetail.missingFields).join(language === 'en' ? ', ' : '、')}</p>
@@ -1953,33 +2038,24 @@ const StockScreeningPage: React.FC = () => {
         ) : null}
       </section>
 
-      <section className="rounded-2xl border border-cyan/35 bg-card/95 p-4 shadow-soft-card">
-        <div className="mb-4 flex items-start justify-between gap-3">
+      <section id="manual-screening" className="scroll-mt-20 rounded-2xl border border-cyan/35 bg-card/95 p-4 shadow-soft-card">
+        <div className="mb-1 flex items-start justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <SlidersHorizontal className="h-4 w-4 text-cyan" />
-            {copy.run}
+            {language === 'en' ? 'Manual screening (local approximation)' : '手动选股（本地近似筛选）'}
           </div>
           <span className="rounded-full border border-cyan/30 bg-cyan/10 px-3 py-1 text-xs font-semibold text-cyan">
             {selectedStrategyTag}
           </span>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-[1fr_1.2fr_180px_auto] lg:items-end">
-          <label className="space-y-2 text-xs font-medium text-secondary-text">
-            {copy.market}<select
-              className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors focus:border-cyan"
-              value={market}
-              disabled={loading}
-              onChange={(event) => handleMarketChange(event.target.value)}
-            >
-              {MARKET_IDS.map((id) => (
-                <option key={id} value={id}>
-                  {formatHistoryMarketLabel(language, id)}
-                </option>
-              ))}
-            </select>
-          </label>
+        <p className="mb-4 text-xs leading-5 text-secondary-text">
+          {language === 'en'
+            ? 'This runs the built-in strategies locally as an approximation. It is not the B4/M26 method candidates above — those are fed in daily by Muse and stay empty while the trend gate is closed.'
+            : '这里跑的是 DSA 内置策略的本地近似筛选，和上面方法库的 B4、M26 等方法候选不是一回事：方法候选由 Muse 每日喂入，趋势门关时为空是正常纪律。平时选好策略直接点运行就行。'}
+        </p>
 
+        <div className="grid gap-4 lg:grid-cols-[1.4fr_180px_auto] lg:items-end">
           <div className="space-y-2 text-xs font-medium text-secondary-text">
             <label htmlFor="screening-strategy">{copy.strategy}</label>
             <Select
@@ -2002,20 +2078,8 @@ const StockScreeningPage: React.FC = () => {
             />
           </div>
 
-          {!selectedStrategy && !loadingStrategies ? (
-            <label className="space-y-2 text-xs font-medium text-secondary-text lg:col-start-2">
-              {copy.customStrategyId}<input
-                aria-label={copy.customStrategyId}
-                className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors focus:border-cyan"
-                value={strategy}
-                disabled={loading}
-                placeholder={copy.strategyPlaceholder}
-                onChange={(event) => handleStrategyChange(event.target.value)}
-              />
-            </label>
-          ) : null}
-
-          <label className="space-y-2 text-xs font-medium text-secondary-text">
+          <div className="space-y-1.5">
+          <label className="block space-y-2 text-xs font-medium text-secondary-text">
             {copy.resultLimit}<input
               className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors focus:border-cyan"
               type="number"
@@ -2026,16 +2090,19 @@ const StockScreeningPage: React.FC = () => {
               onChange={(event) => handleMaxResultsChange(Number(event.target.value))}
             />
           </label>
+          <p className="text-xs text-muted-text">{language === 'en' ? 'Default 10, range 1-100' : '默认 10 只，可填 1-100'}</p>
+          </div>
 
           <Button
-            className="h-11 min-w-40"
+            aria-label={copy.run}
+            className="h-11 w-full sm:w-auto sm:min-w-44"
             isLoading={loading}
             loadingText={copy.screening}
             disabled={!isScreeningEnabled || loading || !strategy.trim()}
             onClick={() => void handleSubmit()}
           >
             <Play className="h-4 w-4" />
-            {copy.run}
+            {language === 'en' ? 'Run manual screening' : '开始运行手动选股'}
           </Button>
         </div>
 
@@ -2044,9 +2111,47 @@ const StockScreeningPage: React.FC = () => {
             ? strategyLoadError
             : selectedStrategy?.description || copy.strategyHint}
         </div>
-        {selectedStrategy ? (
-          <StrategyFactorBlueprint strategy={selectedStrategy} language={language} />
-        ) : null}
+
+        <details
+          className="mt-3 border-t border-border/50 pt-2"
+          open={market !== 'cn' || (!selectedStrategy && !loadingStrategies && strategies.length > 0) ? true : undefined}
+        >
+          <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium text-secondary-text hover:text-foreground">
+            {language === 'en' ? 'Advanced (market, custom strategy, factors)' : '高级选项（市场、自定义策略、因子构成，平时不用改）'}
+          </summary>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <label className="space-y-2 text-xs font-medium text-secondary-text">
+              {copy.market}<select
+                className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors focus:border-cyan"
+                value={market}
+                disabled={loading}
+                onChange={(event) => handleMarketChange(event.target.value)}
+              >
+                {MARKET_IDS.map((id) => (
+                  <option key={id} value={id}>
+                    {formatHistoryMarketLabel(language, id)}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {!selectedStrategy && !loadingStrategies ? (
+              <label className="space-y-2 text-xs font-medium text-secondary-text">
+                {copy.customStrategyId}<input
+                  aria-label={copy.customStrategyId}
+                  className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors focus:border-cyan"
+                  value={strategy}
+                  disabled={loading}
+                  placeholder={copy.strategyPlaceholder}
+                  onChange={(event) => handleStrategyChange(event.target.value)}
+                />
+              </label>
+            ) : null}
+          </div>
+          {selectedStrategy ? (
+            <StrategyFactorBlueprint strategy={selectedStrategy} language={language} />
+          ) : null}
+        </details>
       </section>
 
       {loading || screenMeta ? (
@@ -2063,12 +2168,24 @@ const StockScreeningPage: React.FC = () => {
                     ? `${taskMessage || copy.executing} · ${taskProgress}%`
                     : `${displayedStrategy} · ${formatHistoryMarketLabel(language, market)}`}
                 </p>
+                {loading ? (
+                  <>
+                    <div className="mt-2 h-1.5 w-full max-w-md overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuenow={taskProgress} aria-valuemin={0} aria-valuemax={100}>
+                      <div className="h-full rounded-full bg-cyan transition-all" style={{ width: `${Math.min(100, Math.max(2, taskProgress))}%` }} />
+                    </div>
+                    <p className="mt-1.5 text-xs text-muted-text">
+                      {language === 'en'
+                        ? `Running for ${screenElapsedSec}s. A run usually takes about 1.5-2 minutes (longer when data sources are slow). It keeps running in the background — you can leave and come back.`
+                        : `已运行 ${screenElapsedSec} 秒。手动选股通常需要约 1.5-2 分钟（数据源慢时更久），后台会继续跑，可以先离开页面稍后回来。`}
+                    </p>
+                  </>
+                ) : null}
               </div>
             </div>
           </div>
 
           <details className="mt-3 border-t border-border/70 pt-3 text-xs text-secondary-text">
-            <summary className="w-fit cursor-pointer font-medium text-secondary-text">{copy.runDetails}</summary>
+            <summary className="flex min-h-10 w-fit cursor-pointer items-center font-medium text-secondary-text">{copy.runDetails}</summary>
             <div className="mt-2 grid gap-1">
               <span>{copy.taskLabel}{activeTaskId ? activeTaskId.slice(0, 12) : '-'}</span>
               <span>{language === 'en' ? 'Run ID: ' : 'Run ID：'}{screenMeta?.runId || '-'}</span>
@@ -2096,6 +2213,16 @@ const StockScreeningPage: React.FC = () => {
         </section>
       ) : null}
 
+      {screenMeta && screenMeta.historySaved === false ? (
+        <InlineAlert
+          variant="warning"
+          title={language === 'en' ? 'This run was not saved to history' : '本次运行没存进历史记录'}
+          message={language === 'en'
+            ? 'The result above is valid, but saving to history failed (database unavailable). It will not appear in the history list below.'
+            : '上面的结果是有效的，但存历史时失败了（数据库暂时不可用），所以下面历史列表里不会有这一条。'}
+        />
+      ) : null}
+
       {screenMeta && alertMessages.length > 0 ? (
         <InlineAlert
           variant={llmFailed ? 'warning' : 'info'}
@@ -2119,8 +2246,28 @@ const StockScreeningPage: React.FC = () => {
           </div>
 
         {candidates.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border bg-surface/70 px-5 py-6 text-center">
+          <div className="rounded-xl border border-dashed border-border bg-surface/70 px-4 py-5 text-center">
             <p className="text-sm font-medium text-foreground">{copy.emptyCandidates}</p>
+            <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-secondary-text">
+              {language === 'en'
+                ? ((screenMeta.snapshotCount ?? 0) === 0 || (screenMeta.sourceErrors?.length ?? 0) > 0
+                  ? 'The market snapshot came back empty or a data source failed, so there was nothing to screen. Try again later, or check the notices above.'
+                  : `Screened ${screenMeta.snapshotCount ?? '-'} stocks and none passed this strategy's filters — the conditions are strict right now, not a failure. Try another strategy or a larger result limit.`)
+                : ((screenMeta.snapshotCount ?? 0) === 0 || (screenMeta.sourceErrors?.length ?? 0) > 0
+                  ? '这次全市场快照是空的，或有数据源没拿到，没东西可筛（看上面通知）。稍后再跑一次，或换个策略试试。'
+                  : `这次扫了 ${screenMeta.snapshotCount ?? '-'} 只股票，过滤后剩 ${screenMeta.afterFilterCount ?? 0} 只——是这个策略条件太严、今天没有符合的，不是坏了。可以换个策略，或把返回数量调大再跑。`)}
+            </p>
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              <Button size="sm" variant="secondary" onClick={() => document.getElementById('manual-screening')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                {language === 'en' ? 'Change strategy and re-run' : '换个策略再跑'}
+              </Button>
+              <a
+                href="/sim"
+                className="inline-flex min-h-9 items-center rounded-xl border border-border/70 bg-card/80 px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-cyan/50 hover:text-cyan"
+              >
+                {language === 'en' ? 'See method performance in paper trading' : '去模拟盘看方法表现'}
+              </a>
+            </div>
           </div>
         ) : (
           <>
@@ -2134,6 +2281,12 @@ const StockScreeningPage: React.FC = () => {
             onSortKeyChange={setCandidateSortKey}
             onExportCsv={() => exportCandidatesCsv(filteredSortedCandidates, screenMeta.strategy || strategy, language)}
             canExport={filteredSortedCandidates.length > 0}
+            riskCounts={{
+              all: candidates.length,
+              low: candidates.filter((item) => item.riskLevel === 'low').length,
+              medium: candidates.filter((item) => item.riskLevel === 'medium').length,
+              high: candidates.filter((item) => item.riskLevel === 'high').length,
+            }}
           />
           <CandidateComparisonMatrix
             candidates={comparedCandidates}
@@ -2142,7 +2295,7 @@ const StockScreeningPage: React.FC = () => {
             onClear={() => setComparedCodes([])}
           />
           {filteredSortedCandidates.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-surface/70 px-5 py-6 text-center">
+            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-surface/70 px-4 py-5 text-center">
               <p className="text-sm font-medium text-foreground">{qcopy.noFilteredCandidates}</p>
               <button
                 type="button"
@@ -2156,8 +2309,9 @@ const StockScreeningPage: React.FC = () => {
                 {qcopy.resetCandidateFilters}
               </button>
             </div>
-          ) : (
-          <div className="overflow-x-auto rounded-xl border border-border">
+          ) : (<>
+          <p className="table-scroll-hint">结果表可左右滑动查看 →</p>
+          <div className="table-scroll rounded-xl border border-border">
             <table className="w-full min-w-[860px] border-collapse text-sm">
               <thead className="bg-surface text-left text-xs text-secondary-text">
                 <tr>
@@ -2193,7 +2347,7 @@ const StockScreeningPage: React.FC = () => {
                         <td className="px-4 py-3 text-secondary-text">{item.rank}</td>
                         <td className="px-4 py-3 font-mono font-semibold text-foreground">{item.code}</td>
                         <td className="px-4 py-3 font-semibold text-foreground">{item.name || '-'}</td>
-                        <td className="px-4 py-3 text-secondary-text">{item.industry || '-'}</td>
+                        <td className="px-4 py-3 text-secondary-text">{item.industry || (language === 'en' ? 'Industry missing (not provided by data source)' : '行业数据缺失（数据源未提供）')}</td>
                         <td className="px-4 py-3 text-secondary-text">{formatNumber(item.price)}</td>
                         <td className="px-4 py-3 text-secondary-text">{formatNumber(item.changePct)}%</td>
                         <td className="px-4 py-3 font-bold text-cyan">
@@ -2244,14 +2398,14 @@ const StockScreeningPage: React.FC = () => {
                                     <p className="text-xs font-semibold text-cyan">{copy.whySelected}</p>
                                     <ExplanationItems items={selectionExplanations} emptyText={copy.noSelectionEvidence} />
                                     {selectionExplanations.length > 0 ? (
-                                      <p className="mt-2 text-xs text-secondary-text">{copy.overallQuality}{selectionQuality}</p>
+                                      <p className="mt-2 text-xs text-secondary-text">{copy.overallQuality}{localizeLabel(language, selectionQuality)}</p>
                                     ) : null}
                                   </div>
                                   <div className="rounded-xl border border-orange-400/25 bg-orange-500/5 px-3 py-2.5">
                                     <p className="text-xs font-semibold text-orange-500">{copy.whyNow}</p>
                                     <ExplanationItems items={item.whyNow} emptyText={copy.noTimingEvidence} />
                                     {item.whyNow?.length ? (
-                                      <p className="mt-2 text-xs text-secondary-text">{copy.overallQuality}{item.explanationQuality?.whyNow || 'unknown'}</p>
+                                      <p className="mt-2 text-xs text-secondary-text">{copy.overallQuality}{localizeLabel(language, item.explanationQuality?.whyNow)}</p>
                                     ) : null}
                                   </div>
                                 </div>
@@ -2291,7 +2445,7 @@ const StockScreeningPage: React.FC = () => {
                                   <p className="text-xs font-semibold text-secondary-text">{copy.riskFlags}</p>
                                   <p className="mt-1 text-sm text-foreground">
                                     {[...(item.riskFlags || []), ...(item.llmRisks || [])].length
-                                      ? [...(item.riskFlags || []), ...(item.llmRisks || [])].join(language === 'en' ? ', ' : '，')
+                                      ? [...(item.riskFlags || []), ...(item.llmRisks || [])].map((flag) => localizeLabel(language, flag, flag)).join(language === 'en' ? ', ' : '，')
                                       : copy.none}
                                   </p>
                                 </div>
@@ -2348,12 +2502,28 @@ const StockScreeningPage: React.FC = () => {
                                 <div>
                                   <p className="text-xs font-semibold text-secondary-text">{copy.relatedNews}</p>
                                   {dsaNews.length > 0 ? (
-                                    <ul className="mt-1 space-y-1 text-sm text-foreground">
-                                      {dsaNews.slice(0, 3).map((newsItem, newsIndex) => (
+                                    <ul className="mt-1 space-y-1.5 text-sm text-foreground">
+                                      {dsaNews.filter((newsItem) => classifyNews(newsItem) !== 'low').slice(0, 3).map((newsItem, newsIndex) => (
                                         <li key={`${item.code}-dsa-news-${newsIndex}`}>
-                                          {newsItem.title || newsItem.snippet || '-'}
+                                          <span>{newsItem.title || newsItem.snippet || '-'}</span>
+                                          <span className="ml-2 text-xs text-muted-text">
+                                            {language === 'en' ? 'Source: ' : '来源：'}{newsItem.source || (language === 'en' ? 'unknown' : '未标注')}
+                                            {classifyNews(newsItem) === 'trusted'
+                                              ? (language === 'en' ? ' (mainstream financial media)' : '（主流财经媒体）')
+                                              : (language === 'en' ? ' (unverified, for reference only)' : '（来源待核实，仅供参考）')}
+                                          </span>
                                         </li>
                                       ))}
+                                      {dsaNews.some((newsItem) => classifyNews(newsItem) === 'low') ? (
+                                        <li className="text-xs text-muted-text">
+                                          {language === 'en'
+                                            ? `Filtered ${dsaNews.filter((newsItem) => classifyNews(newsItem) === 'low').length} low-quality/SEO source item(s).`
+                                            : `已过滤 ${dsaNews.filter((newsItem) => classifyNews(newsItem) === 'low').length} 条低质/SEO 来源新闻。`}
+                                        </li>
+                                      ) : null}
+                                      {dsaNews.every((newsItem) => classifyNews(newsItem) === 'low') ? (
+                                        <li className="text-xs text-muted-text">{language === 'en' ? 'No usable news after filtering.' : '过滤后暂无可用新闻。'}</li>
+                                      ) : null}
                                     </ul>
                                   ) : (
                                     <p className="mt-1 text-sm text-secondary-text">{copy.none}</p>
@@ -2390,6 +2560,7 @@ const StockScreeningPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          </>
           )}
           </>
         )}
@@ -2402,22 +2573,46 @@ const StockScreeningPage: React.FC = () => {
             <Clock3 className="h-4 w-4 text-cyan" />
             {copy.history}
           </div>
-          <button
-            type="button"
-            className="text-xs font-medium text-cyan transition-colors hover:text-foreground"
-            onClick={() => void loadHistory()}
-            disabled={historyLoading}
-          >
-            {historyLoading ? copy.loading : copy.refresh}
-          </button>
+          <span className="flex items-center gap-2">
+            {historyRefreshedAt && !historyLoading ? (
+              <span className="text-xs text-muted-text" role="status">
+                {language === 'en' ? 'Refreshed ' : '已刷新 '}
+                {historyRefreshedAt.toLocaleTimeString('zh-CN', { hour12: false })}
+              </span>
+            ) : null}
+            <button
+              type="button"
+              className="min-h-9 text-xs font-medium text-cyan transition-colors hover:text-foreground disabled:opacity-50"
+              onClick={() => void loadHistory()}
+              disabled={historyLoading}
+            >
+              {historyLoading ? (language === 'en' ? 'Refreshing…' : '刷新中…') : copy.refresh}
+            </button>
+          </span>
         </div>
         {historyError ? (
           <p className="mb-3 text-xs text-danger">{historyError}</p>
         ) : null}
         {historyRuns.length === 0 ? (
-          <p className="py-3 text-center text-xs text-secondary-text">
-            {historyLoading ? copy.loadingHistory : copy.emptyHistory}
-          </p>
+          <div className="py-3 text-center">
+            <p className="text-xs leading-5 text-secondary-text">
+              {historyLoading
+                ? copy.loadingHistory
+                : (language === 'en'
+                  ? 'No manual screening runs yet. Run one above and it will be kept here.'
+                  : '还没有手动选股记录——说明还没运行过（或记录已清）。在上面点「开始运行手动选股」跑一次，结果会留在这里。')}
+            </p>
+            {!historyLoading ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="mt-2"
+                onClick={() => document.getElementById('manual-screening')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              >
+                {language === 'en' ? 'Run manual screening' : '去运行手动选股'}
+              </Button>
+            ) : null}
+          </div>
         ) : (
           <div className="divide-y divide-border/70">
             {historyRuns.map((run) => (

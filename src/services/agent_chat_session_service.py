@@ -3,8 +3,9 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from src.agent.factory import normalize_requested_skill_ids
 from src.agent.stock_scope import (
@@ -45,6 +46,45 @@ def _hint_identity(context: Dict[str, Any], registry: IndexRegistry, lookup: dic
 
 def _identity(stock: Dict[str, Any]) -> StockIdentity:
     return StockIdentity(stock["stock_code"], stock["canonical_id"], stock["asset_type"], stock.get("stock_name"))
+
+
+def _pool_identities(
+    config: Any, db: Any, registry: IndexRegistry, lookup: dict,
+) -> List[Tuple[StockIdentity, Optional[str]]]:
+    """自选股 + 真实持仓 + 模拟持仓，校验成可查身份；坏代码直接跳过。"""
+    from src.services.chat_stock_pool import collect_chat_stock_pool
+
+    identities: List[Tuple[StockIdentity, Optional[str]]] = []
+    seen = set()
+    for entry in collect_chat_stock_pool(config, db):
+        try:
+            identity = _code_identity(entry.get("code"), registry, lookup)
+        except (TypeError, ValueError):
+            continue
+        if identity in seen:
+            continue
+        seen.add(identity)
+        name = entry.get("name") or _stock_record(identity, lookup, registry).get("stock_name")
+        identities.append((identity, name))
+    return identities
+
+
+def _mentioned_pool_identities(
+    message: str, pool: List[Tuple[StockIdentity, Optional[str]]],
+) -> List[Tuple[StockIdentity, Optional[str]]]:
+    """消息里明确提到（名称或代码）的池内股票。"""
+    text = message or ""
+    mentioned = []
+    for identity, name in pool:
+        if name and len(name) >= 2 and name in text:
+            mentioned.append((identity, name))
+            continue
+        code = identity.stock_code
+        if code and re.search(
+            rf"(?<![A-Za-z0-9]){re.escape(code)}(?![A-Za-z0-9])", text, re.IGNORECASE,
+        ):
+            mentioned.append((identity, name))
+    return mentioned
 
 
 def _active_from_snapshot(snapshot: Dict[str, Any], registry: IndexRegistry, lookup: dict) -> Optional[Dict[str, Any]]:
@@ -110,6 +150,7 @@ class ResolvedChatTurn:
     confirm_stock: bool = False
     clarification: Optional[str] = None
     compatibility_disposition: str = "invalidate"
+    pool_identities: Tuple[StockIdentity, ...] = ()
 
 
 class AgentChatSessionService:
@@ -206,13 +247,13 @@ class AgentChatSessionService:
         confirm = False
         clarification = None
         if decision.kind == "clarify":
-            clarification = "请明确提供本次讨论的股票或指数代码，或确认是否切换。"
+            clarification = "我没确认你想看哪只股票，麻烦补一下股票名称或 6 位代码。"
         elif decision.kind == "confirm":
             selected = decision.target.identity
             if decision.target.kind != "code" and (context or {}).get("stock_code"):
                 hint = _hint_identity(context, registry, lookup)
                 if hint != selected:
-                    clarification = "名称与报告对象不一致，请明确提供完整股票或指数代码。"
+                    clarification = "你说的名称和当前报告的股票对不上，麻烦补一下股票名称或 6 位代码。"
             if clarification is None:
                 active = _stock_record(selected, lookup, registry)
                 confirm = True
@@ -223,12 +264,27 @@ class AgentChatSessionService:
             from src.report_language import normalize_report_language
 
             if normalize_report_language((context or {}).get("report_language") or getattr(config, "report_language", "zh")) == "en":
-                clarification = "The discussion target is not confirmed. Please provide the complete stock or index code."
+                clarification = "I could not tell which stock you mean. Please add the stock name or its 6-digit code."
+        # 可查范围 = 本次确认的股票 + 自选股/真实持仓/模拟持仓。
+        # 用户问自己的股票时，即使说法没触发常规确认，也不能被挡在门外。
+        pool = _pool_identities(config, self.db, registry, lookup)
+        if clarification is None and not confirm and not compare and active is None:
+            # 「不要分析中钨高新」这类否定/转述不能因为提到持仓就反手确认。
+            denied_or_quoted = re.search(
+                r"不要|别看|别分析|不想|不必|不用|无需|禁止|他说|她说|引用", message or "",
+            )
+            mentioned = [] if denied_or_quoted else _mentioned_pool_identities(message, pool)
+            if len(mentioned) == 1:
+                active = _stock_record(mentioned[0][0], lookup, registry)
+                if mentioned[0][1] and not active.get("stock_name"):
+                    active["stock_name"] = mentioned[0][1]
+                confirm = True
         allowed = []
         if active is not None:
             allowed.append(_identity(active))
         if compare and clarification is None:
             allowed.extend(item for item in decision.participants if item not in allowed)
+        allowed.extend(identity for identity, _name in pool if identity not in allowed)
         scope = StockScope(expected_stock_code=active["stock_code"] if active else "",
                            allowed_stock_codes={item.stock_code for item in allowed},
                            mode="compare" if compare else "switch" if confirm else "maintain",
@@ -247,12 +303,20 @@ class AgentChatSessionService:
             effective_context.pop(key, None)
         if active:
             effective_context.update({key: active[key] for key in ["stock_code", "stock_name", "canonical_id", "asset_type"]})
+        effective_context.pop("chat_stock_pool", None)
+        if pool:
+            # 只给代码+名称（不带股数/成本），让模型知道问自选/持仓可直接查。
+            effective_context["chat_stock_pool"] = [
+                {"code": identity.stock_code, "name": name or identity.stock_code}
+                for identity, name in pool[:50]
+            ]
         if skills.effective_skill_ids is not None:
             effective_context["skills"] = list(skills.effective_skill_ids)
         preserves = (clarification is None and baseline is not None and active is not None
                      and _identity(active) == _identity(baseline))
         return ResolvedChatTurn(message, snapshot, active, scope, effective_context, skills, confirm, clarification,
-                                "preserve" if preserves else "invalidate")
+                                "preserve" if preserves else "invalidate",
+                                pool_identities=tuple(identity for identity, _name in pool))
 
     def prepare_compatibility_turn(
         self, config: Any, snapshot: Dict[str, Any], message: str,
@@ -273,7 +337,12 @@ class AgentChatSessionService:
             effective = dict(turn.effective_context)
             for key in SWITCH_CLEANUP_KEYS | {"stock_code", "canonical_id", "asset_type"}:
                 effective.pop(key, None)
-            return StockScopeResolution(effective, StockScope(strict=True)), "invalidate"
+            # 未确认目标时仍放行自选/持仓（用户自己的股票），不给空范围报错。
+            pool_scope = StockScope(
+                allowed_stock_codes={item.stock_code for item in turn.pool_identities},
+                strict=True, identities=turn.pool_identities,
+            )
+            return StockScopeResolution(effective, pool_scope), "invalidate"
         return StockScopeResolution(turn.effective_context, turn.stock_scope), turn.compatibility_disposition
 
     def commit_user_turn(self, turn: ResolvedChatTurn) -> Dict[str, Any]:

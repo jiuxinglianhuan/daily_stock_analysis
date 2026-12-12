@@ -388,8 +388,15 @@ class BacktestEngine:
         eval_window_days: int,
         engine_version: str,
     ) -> Dict[str, Any]:
-        """Aggregate BacktestResult rows into summary metrics."""
-        results_list = list(results)
+        """Aggregate BacktestResult rows into summary metrics.
+
+        Exact repeat samples (same stock, same analysis date, same advice --
+        e.g. the same stock re-analysed several times in one day) are counted
+        once, keeping the latest analysis, so one day's move cannot inflate
+        the sample. Rows without code/date are never merged.
+        """
+        raw_results = list(results)
+        results_list = cls._dedupe_results(raw_results)
 
         total = len(results_list)
         completed = [r for r in results_list if (r.eval_status or "") == "completed"]
@@ -472,6 +479,20 @@ class BacktestEngine:
             engine_version=engine_version,
         )
         diagnostics["quant_metrics"] = quant_metrics
+        sample_dates = sorted({
+            label
+            for row in results_list
+            for _, label in [cls._parse_analysis_date(getattr(row, "analysis_date", None))]
+            if label
+        })
+        diagnostics["sample"] = {
+            "raw_count": len(raw_results),
+            "deduped_count": total,
+            "duplicate_count": len(raw_results) - total,
+            "date_from": sample_dates[0] if sample_dates else None,
+            "date_to": sample_dates[-1] if sample_dates else None,
+            "day_count": len(sample_dates),
+        }
 
         return {
             "scope": scope,
@@ -499,6 +520,35 @@ class BacktestEngine:
             "diagnostics": diagnostics,
             "quant_metrics": quant_metrics,
         }
+
+    @classmethod
+    def _dedupe_results(cls, results: List[BacktestResultLike]) -> List[BacktestResultLike]:
+        """Collapse same-stock/same-day/same-advice repeats to the latest row."""
+        kept: Dict[Any, BacktestResultLike] = {}
+        order: List[Any] = []
+        for idx, row in enumerate(results):
+            code = str(getattr(row, "code", None) or "").strip().upper()
+            _, date_label = cls._parse_analysis_date(getattr(row, "analysis_date", None))
+            if not code or not date_label:
+                key: Any = ("__row__", idx)
+            else:
+                key = (code, date_label, cls._normalize_text(getattr(row, "operation_advice", None)))
+            if key not in kept:
+                kept[key] = row
+                order.append(key)
+                continue
+            current = kept[key]
+            # Prefer a completed evaluation, then the latest analysis record.
+            def rank(item: BacktestResultLike) -> tuple[int, int]:
+                hist_id = getattr(item, "analysis_history_id", None)
+                return (
+                    1 if (item.eval_status or "") == "completed" else 0,
+                    int(hist_id) if isinstance(hist_id, int) else 0,
+                )
+
+            if rank(row) > rank(current):
+                kept[key] = row
+        return [kept[key] for key in order]
 
     @staticmethod
     def _normalize_text(value: Optional[str]) -> str:

@@ -653,6 +653,34 @@ describe('ChatPage', () => {
     expect(progressItems[1]).not.toHaveTextContent('·');
   });
 
+  it('shows real sub-0.1s tool durations in ms instead of 0.0s', async () => {
+    mockStoreState.messages = [
+      {
+        id: 'assistant-duration-1',
+        role: 'assistant',
+        content: '查完了。',
+        thinkingSteps: [
+          { type: 'tool_done', tool: 'get_realtime_quote', display_name: '获取实时行情', duration: 0.004, success: true },
+          { type: 'tool_done', tool: 'analyze_trend', display_name: '技术指标分析', duration: 0, success: false },
+        ],
+      },
+    ];
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/chat']}>
+        <ChatPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/2 个工具调用 · 4ms/)).toBeInTheDocument();
+    const thinkingToggle = container.querySelector('button[class*="mb-2"][class*="w-full"]') as HTMLButtonElement;
+    fireEvent.click(thinkingToggle);
+    const progressItems = container.querySelectorAll('.chat-progress-item');
+    expect(progressItems[0]).toHaveTextContent('获取实时行情 (4ms)');
+    expect(progressItems[1]).toHaveTextContent('技术指标分析 (<0.1s)');
+    expect(container.textContent).not.toContain('0.0s');
+  });
+
   it('does not switch when clicking the current session card', async () => {
     render(
       <MemoryRouter initialEntries={['/chat']}>

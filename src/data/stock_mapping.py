@@ -17,6 +17,7 @@ STOCK_NAME_MAP = {
     # === A-shares ===
     "600519": "贵州茅台",
     "000001": "平安银行",
+    "000657": "中钨高新",
     "300750": "宁德时代",
     "002594": "比亚迪",
     "600036": "招商银行",
@@ -377,6 +378,13 @@ def lookup_static_stock_name(
         padded = hk_digits.zfill(5)
         if padded not in candidates:
             candidates.append(padded)
+
+    # A-share prefix/suffix forms (sz000657, 000657.SZ) -> bare 6-digit key
+    a_share = re.fullmatch(r"(?:SH|SZ|BJ)(\d{6})", upper) or re.fullmatch(
+        r"(\d{6})\.(?:SH|SZ|BJ|SS)", upper
+    )
+    if a_share and a_share.group(1) not in candidates:
+        candidates.append(a_share.group(1))
 
     for key in candidates:
         name = mapping.get(key)

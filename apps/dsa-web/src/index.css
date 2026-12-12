@@ -2976,3 +2976,105 @@ textarea {
 .num, .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* =========================================
+   Fork31 mobile pass (iPhone 16 Pro 402px) + desktop leftovers
+   ========================================= */
+html {
+  /* 锚点跳转（设置 #security/#usage）不被粘性顶栏压住 */
+  scroll-padding-top: 5.5rem;
+  overflow-x: clip;
+}
+body {
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+/* 表格横滑容器：带边缘渐隐提示可横滑，滑动不带动整页 */
+.table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+.table-scroll-hint {
+  display: none;
+}
+/* 空状态按内容收缩，不撑大空白 */
+.backtest-empty-state {
+  height: auto;
+  min-height: 0;
+  padding: 1.25rem 1rem;
+}
+/* 路由切换骨架 */
+@keyframes dsa-skeleton-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+.skeleton-block {
+  border-radius: 0.75rem;
+  background: hsl(var(--border) / 0.45);
+  animation: dsa-skeleton-pulse 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-block { animation: none; }
+}
+
+@media (max-width: 767px) {
+  /* 输入框 16px 防 iOS 聚焦自动放大 */
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+  /* 触控目标 ≥40px（复选框本体除外，靠 label 撑高） */
+  button, [role="tab"], summary, .btn-primary, .btn-secondary {
+    min-height: 2.5rem;
+  }
+  label:has(> input[type="checkbox"]) {
+    min-height: 2.5rem;
+  }
+  /* 字号可读：最小辅助字不低于 12px，关键数字收一档防挤爆 402px */
+  .text-\[10px\], .text-\[11px\] { font-size: 12px; }
+  .text-3xl { font-size: 1.625rem; line-height: 2rem; }
+  .text-2xl { font-size: 1.375rem; line-height: 1.75rem; }
+  /* 留白收紧 */
+  .gap-4 { gap: 0.75rem; }
+  .gap-5 { gap: 0.875rem; }
+  .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.75rem; }
+  .space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.875rem; }
+  /* 表格横滑提示只在窄屏出现 */
+  .table-scroll-hint {
+    display: block;
+    margin-bottom: 0.375rem;
+    font-size: 12px;
+    color: hsl(var(--muted-text));
+  }
+  .table-scroll {
+    mask-image: linear-gradient(to right, black calc(100% - 1.25rem), transparent);
+    -webkit-mask-image: linear-gradient(to right, black calc(100% - 1.25rem), transparent);
+  }
+  /* 长词/代码不撑破卡片 */
+  code, pre { overflow-wrap: anywhere; }
+}
+
+/* 横向溢出根因修复：grid/flex 子项默认 min-width:auto，
+   宽表/长内容会把整页撑出屏幕（左缘裁切、可横滑）。
+   子项统一可收缩，宽表只在 .table-scroll 内部横滑。 */
+:where(.grid, .flex) > * {
+  min-width: 0;
+}
+img, svg, video, canvas {
+  max-width: 100%;
+}
+pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 767px) {
+  /* 移动字号阶梯：正文14 · 标题20 · 卡题15 · 辅助12 · 关键数字24 */
+  body { font-size: 14px; }
+  h1 { font-size: 20px !important; line-height: 1.4 !important; }
+  h2, h3 { font-size: 15px !important; line-height: 1.45 !important; }
+  .text-3xl { font-size: 1.5rem; line-height: 1.9rem; }
+  .text-2xl { font-size: 1.25rem; line-height: 1.65rem; }
+  .text-lg { font-size: 15px; }
+}

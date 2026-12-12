@@ -54,6 +54,14 @@ class StockQuote(BaseModel):
     })
 
 
+class TradingDayResponse(BaseModel):
+    """交易日判断（录入表单非交易日提醒用）"""
+
+    date: str = Field(..., description="查询日期 YYYY-MM-DD")
+    market: str = Field(..., description="市场 cn/hk/us/jp/kr/tw/au")
+    is_trading_day: bool = Field(..., description="是否交易日（周末恒为 False；节假日靠交易日历）")
+
+
 class KLineData(BaseModel):
     """K 线数据点"""
     

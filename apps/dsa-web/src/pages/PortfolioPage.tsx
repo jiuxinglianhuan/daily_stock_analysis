@@ -4,6 +4,7 @@ import { ShieldCheck } from 'lucide-react';
 import { Pie, PieChart, ResponsiveContainer, Tooltip, Legend, Cell } from 'recharts';
 import { decisionSignalsApi } from '../api/decisionSignals';
 import { portfolioApi } from '../api/portfolio';
+import { stocksApi } from '../api/stocks';
 import type { ParsedApiError } from '../api/error';
 import { getParsedApiError } from '../api/error';
 import { ApiErrorAlert, Card, Badge, ConfirmDialog, EmptyState, InlineAlert, StatusDot } from '../components/common';
@@ -49,6 +50,22 @@ import type {
 import { areStockCodesEquivalent, normalizeStockCode } from '../utils/stockCode';
 import { parseDecisionSignalDate } from '../utils/decisionSignalTime';
 import { buildDecisionActionLabelMap, getDecisionActionLabel } from '../utils/decisionAction';
+
+/** 窄屏判定：持仓手机用卡片、桌面用表格，只渲染一份，避免重复内容。 */
+function useIsNarrowScreen(): boolean {
+  const [narrow, setNarrow] = useState(
+    () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(max-width: 767px)').matches,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (e: MediaQueryListEvent) => setNarrow(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return narrow;
+}
 
 const PIE_COLORS = ['#00d4ff', '#00ff88', '#ffaa00', '#ff7a45', '#7f8cff', '#ff4466'];
 const UNCLASSIFIED_SECTOR = 'UNCLASSIFIED';
@@ -126,6 +143,123 @@ const PORTFOLIO_INPUT_CLASS =
 const PORTFOLIO_SELECT_CLASS = `${PORTFOLIO_INPUT_CLASS} min-w-0 appearance-none truncate pr-10`;
 const PORTFOLIO_FILE_PICKER_CLASS =
   'input-surface input-focus-glow flex h-11 w-full cursor-pointer items-center justify-center rounded-xl border bg-transparent px-4 text-sm transition-all focus:outline-none disabled:cursor-not-allowed disabled:opacity-60';
+
+/** 录入账户默认值：优先名含「真实」的账户，其次 kind=real，再次非模拟账户。 */
+function defaultEntryAccountId(accounts: PortfolioAccountItem[]): number | '' {
+  if (accounts.length === 0) return '';
+  const byName = accounts.find((a) => a.name.includes('真实'));
+  if (byName) return byName.id;
+  const byKind = accounts.find((a) => a.kind === 'real');
+  if (byKind) return byKind.id;
+  const nonSim = accounts.find(
+    (a) => a.kind !== 'sim' && !/模拟|虚拟|sim|paper/i.test(`${a.name} ${a.broker ?? ''}`),
+  );
+  return (nonSim ?? accounts[0]).id;
+}
+
+/** 手工录入字段：统一标签，必填带 *，可选写明（可选）。 */
+function EntryField({
+  label,
+  required = false,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-xs text-secondary">
+        {label}
+        {required ? <span className="text-danger" aria-hidden="true"> *</span> : <span>（可选）</span>}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+type StockQuoteLookup =
+  | { status: 'idle' }
+  | { status: 'loading'; code: string }
+  | { status: 'ok'; code: string; name: string | null; price: number | null }
+  | { status: 'error'; code: string };
+
+/** 输满 6 位代码自动查中文名 + 现价，供录入前确认是不是这只股。 */
+function useStockQuoteLookup(symbol: string): StockQuoteLookup {
+  const code = symbol.trim();
+  const [result, setResult] = useState<StockQuoteLookup>({ status: 'idle' });
+  useEffect(() => {
+    if (!/^\d{6}$/.test(code)) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      stocksApi.getQuote(code)
+        .then((quote) => {
+          if (cancelled) return;
+          const name = quote.stockName?.trim();
+          setResult({
+            status: 'ok',
+            code,
+            name: name && name !== code ? name : null,
+            price: quote.currentPrice > 0 ? quote.currentPrice : null,
+          });
+        })
+        .catch(() => {
+          if (!cancelled) setResult({ status: 'error', code });
+        });
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [code]);
+  if (!/^\d{6}$/.test(code)) return { status: 'idle' };
+  return result.status !== 'idle' && result.code === code
+    ? result
+    : { status: 'loading', code };
+}
+
+function StockQuoteHint({ lookup }: { lookup: StockQuoteLookup }) {
+  if (lookup.status === 'idle') return null;
+  if (lookup.status === 'loading') {
+    return <p className="text-xs text-secondary" role="status">正在查 {lookup.code} 的中文名和现价…</p>;
+  }
+  if (lookup.status === 'error') {
+    return <p className="text-xs text-warning" role="status">没查到 {lookup.code} 的行情，请核对代码再提交。</p>;
+  }
+  return (
+    <p className="text-xs text-secondary" role="status">
+      {lookup.name ? `${lookup.name}（${lookup.code}）` : `代码 ${lookup.code}，中文名没查到`}
+      {lookup.price !== null ? ` · 现价 ${lookup.price.toFixed(3)} 元` : ' · 现价没查到'}
+      ，请确认是这只股。
+    </p>
+  );
+}
+
+/** 所选日期是否非交易日（周末本地判，节假日问后端交易日历；接口失败只判周末）。 */
+function useNonTradingDay(dateValue: string): boolean {
+  const [holiday, setHoliday] = useState<{ date: string; nonTrading: boolean } | null>(null);
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(dateValue);
+  const day = valid ? new Date(`${dateValue}T00:00:00`).getDay() : -1;
+  const weekend = day === 0 || day === 6;
+  useEffect(() => {
+    if (!valid || weekend) return;
+    let cancelled = false;
+    stocksApi.getTradingDay(dateValue)
+      .then((result) => {
+        if (!cancelled) setHoliday({ date: dateValue, nonTrading: !result.isTradingDay });
+      })
+      .catch(() => {
+        if (!cancelled) setHoliday({ date: dateValue, nonTrading: false });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dateValue, valid, weekend]);
+  if (!valid) return false;
+  if (weekend) return true;
+  return holiday?.date === dateValue ? holiday.nonTrading : false;
+}
+
 const PORTFOLIO_RISK_DASHBOARD_TEXT = {
   zh: {
     title: '仓位概览',
@@ -540,6 +674,7 @@ async function loadPortfolioSignalLookup(lookup: PortfolioSignalLookup): Promise
 }
 
 const PortfolioPage: React.FC = () => {
+  const isNarrowScreen = useIsNarrowScreen();
   const { language, t } = useUiLanguage();
   const text = PORTFOLIO_TEXT[language];
   const riskDashboardText = PORTFOLIO_RISK_DASHBOARD_TEXT[language];
@@ -634,6 +769,14 @@ const PortfolioPage: React.FC = () => {
     splitRatio: '',
     note: '',
   });
+  // 手工录入账户（三张表单共用，默认真实持仓账户，与上方账户视图分开）
+  const [entryAccountId, setEntryAccountId] = useState<number | ''>('');
+  const [entryErrors, setEntryErrors] = useState<{ trade?: string; cash?: string; corp?: string }>({});
+  const tradeQuote = useStockQuoteLookup(tradeForm.symbol);
+  const corpQuote = useStockQuoteLookup(corpForm.symbol);
+  const tradeNonTrading = useNonTradingDay(tradeForm.tradeDate);
+  const cashNonTrading = useNonTradingDay(cashForm.eventDate);
+  const corpNonTrading = useNonTradingDay(corpForm.effectiveDate);
 
   const queryAccountId = selectedAccount === 'all' ? undefined : selectedAccount;
   const snapshotScopeKey = `${queryAccountId ?? 'all'}:${costMethod}`;
@@ -675,9 +818,19 @@ const PortfolioPage: React.FC = () => {
   const hasAccounts = accounts.length > 0;
   const writableAccount = selectedAccount === 'all' ? undefined : accounts.find((item) => item.id === selectedAccount);
   const writableAccountId = writableAccount?.id;
-  const tradeSubmitting = writableAccountId != null && Boolean(tradeSubmittingAccounts[writableAccountId]);
-  const cashSubmitting = writableAccountId != null && Boolean(cashSubmittingAccounts[writableAccountId]);
-  const corpSubmitting = writableAccountId != null && Boolean(corpSubmittingAccounts[writableAccountId]);
+  const entryAccount = accounts.find((item) => item.id === entryAccountId);
+  const tradeSubmitting = entryAccountId !== '' && Boolean(tradeSubmittingAccounts[entryAccountId]);
+  const cashSubmitting = entryAccountId !== '' && Boolean(cashSubmittingAccounts[entryAccountId]);
+  const corpSubmitting = entryAccountId !== '' && Boolean(corpSubmittingAccounts[entryAccountId]);
+
+  // 账户列表到位/变化时，录入账户默认落到真实持仓账户（已选且仍存在则不改）
+  useEffect(() => {
+    setEntryAccountId((prev) => (
+      prev !== '' && accounts.some((item) => item.id === prev)
+        ? prev
+        : defaultEntryAccountId(accounts)
+    ));
+  }, [accounts]);
   const csvCommitting = writableAccountId != null && Boolean(csvCommittingAccounts[writableAccountId]);
   const activeCsvCommitEntry = writableAccountId != null
     ? (csvCommitResultsByAccount[writableAccountId] ?? null)
@@ -1196,11 +1349,25 @@ const PortfolioPage: React.FC = () => {
 
   const handleTradeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!writableAccountId) {
-      setWriteWarning('请先在右上角选择具体账户，再进行录入或导入提交。');
+    if (entryAccountId === '') {
+      setEntryErrors((prev) => ({ ...prev, trade: '请先选择录入账户。' }));
       return;
     }
-    const submittedAccountId = writableAccountId;
+    const tradeError = !tradeForm.symbol.trim()
+      ? '股票代码不能为空，请填写 6 位代码。'
+      : !tradeForm.tradeDate
+        ? '交易日期不能为空。'
+        : !(Number(tradeForm.quantity) > 0)
+          ? '数量必须大于 0，请填写股数。'
+          : !(Number(tradeForm.price) > 0)
+            ? '成交价必须大于 0，请填写成交价格。'
+            : null;
+    if (tradeError) {
+      setEntryErrors((prev) => ({ ...prev, trade: tradeError }));
+      return;
+    }
+    setEntryErrors((prev) => ({ ...prev, trade: undefined }));
+    const submittedAccountId = entryAccountId;
     if (tradeSubmitInFlightRef.current.has(submittedAccountId)) return;
     const submittedRevision = tradeFormRevisionRef.current;
     const submittedSymbol = tradeForm.symbol;
@@ -1248,11 +1415,21 @@ const PortfolioPage: React.FC = () => {
 
   const handleCashSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!writableAccountId) {
-      setWriteWarning('请先在右上角选择具体账户，再进行录入或导入提交。');
+    if (entryAccountId === '') {
+      setEntryErrors((prev) => ({ ...prev, cash: '请先选择录入账户。' }));
       return;
     }
-    const submittedAccountId = writableAccountId;
+    const cashError = !cashForm.eventDate
+      ? '日期不能为空。'
+      : !(Number(cashForm.amount) > 0)
+        ? '金额必须大于 0，请填写金额。'
+        : null;
+    if (cashError) {
+      setEntryErrors((prev) => ({ ...prev, cash: cashError }));
+      return;
+    }
+    setEntryErrors((prev) => ({ ...prev, cash: undefined }));
+    const submittedAccountId = entryAccountId;
     if (cashSubmitInFlightRef.current.has(submittedAccountId)) return;
     const submittedRevision = cashFormRevisionRef.current;
     const submittedNote = cashForm.note;
@@ -1293,11 +1470,25 @@ const PortfolioPage: React.FC = () => {
 
   const handleCorporateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!writableAccountId) {
-      setWriteWarning('请先在右上角选择具体账户，再进行录入或导入提交。');
+    if (entryAccountId === '') {
+      setEntryErrors((prev) => ({ ...prev, corp: '请先选择录入账户。' }));
       return;
     }
-    const submittedAccountId = writableAccountId;
+    const corpError = !corpForm.symbol.trim()
+      ? '股票代码不能为空，请填写 6 位代码。'
+      : !corpForm.effectiveDate
+        ? '生效日期不能为空。'
+        : corpForm.actionType === 'cash_dividend' && !(Number(corpForm.cashDividendPerShare) > 0)
+          ? '每股分红必须大于 0，请填写每股分红。'
+          : corpForm.actionType === 'split_adjustment' && !(Number(corpForm.splitRatio) > 0)
+            ? '拆并股比例必须大于 0，请填写拆并股比例。'
+            : null;
+    if (corpError) {
+      setEntryErrors((prev) => ({ ...prev, corp: corpError }));
+      return;
+    }
+    setEntryErrors((prev) => ({ ...prev, corp: undefined }));
+    const submittedAccountId = entryAccountId;
     if (corpSubmitInFlightRef.current.has(submittedAccountId)) return;
     const submittedRevision = corpFormRevisionRef.current;
     const submittedSymbol = corpForm.symbol;
@@ -1593,7 +1784,7 @@ const PortfolioPage: React.FC = () => {
     <div className="portfolio-page min-h-full space-y-4 p-0 pb-8">
       <section className="space-y-3">
         <div className="space-y-2">
-          <h1 className="text-2xl font-semibold text-foreground">{text.title}</h1>
+          <h1 className="text-[22px] font-semibold leading-7 text-foreground">{text.title}</h1>
           <p className="text-sm leading-6 text-secondary">
             {text.description}
           </p>
@@ -1602,7 +1793,7 @@ const PortfolioPage: React.FC = () => {
           <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(320px,1fr)_260px_minmax(360px,auto)] items-end">
               <div>
-                <p className="text-xs text-secondary mb-1">{text.accountView}</p>
+                <p className="mb-1 flex h-5 items-center whitespace-nowrap text-xs text-secondary">{text.accountView}</p>
                 <select
                   value={String(selectedAccount)}
                   onChange={(e) => setSelectedAccount(e.target.value === 'all' ? 'all' : Number(e.target.value))}
@@ -1617,7 +1808,7 @@ const PortfolioPage: React.FC = () => {
                 </select>
               </div>
               <div>
-                <p className="text-xs text-secondary mb-1">{text.costMethod}（默认均价摊薄，和券商软件显示一致）</p>
+                <p className="mb-1 flex h-5 items-center whitespace-nowrap text-xs text-secondary" title="默认均价摊薄，和券商软件显示一致">{text.costMethod}（默认均价摊薄）</p>
                 <select
                   value={costMethod}
                   onChange={(e) => setCostMethod(e.target.value as PortfolioCostMethod)}
@@ -1627,10 +1818,10 @@ const PortfolioPage: React.FC = () => {
                   <option value="fifo">{text.fifo}</option>
                 </select>
               </div>
-              <div className="flex flex-nowrap gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
-                  className="btn-secondary min-w-[7.5rem] flex-1 whitespace-nowrap text-sm"
+                  className="btn-secondary min-w-0 whitespace-nowrap px-1 text-[13px] sm:px-3 sm:text-sm"
                   onClick={() => {
                     setShowCreateAccount((prev) => !prev);
                     setAccountCreateError(null);
@@ -1643,7 +1834,7 @@ const PortfolioPage: React.FC = () => {
                   type="button"
                   onClick={() => void handleRefresh()}
                   disabled={isLoading}
-                  className="btn-secondary min-w-[7.5rem] flex-1 whitespace-nowrap text-sm"
+                  className="btn-secondary min-w-0 whitespace-nowrap px-1 text-[13px] sm:px-3 sm:text-sm"
                 >
                   {isLoading ? text.refreshing : text.refreshData}
                 </button>
@@ -1651,7 +1842,7 @@ const PortfolioPage: React.FC = () => {
                   type="button"
                   onClick={openAccountDeleteDialog}
                   disabled={!canDeleteSelectedAccount}
-                  className="btn-secondary min-w-[7.5rem] flex-1 whitespace-nowrap text-sm border-red-400/40 text-red-100 hover:bg-red-500/15 disabled:border-white/10 disabled:text-secondary"
+                  className="btn-secondary min-w-0 whitespace-nowrap px-1 text-[13px] sm:px-3 sm:text-sm border-red-400/40 text-red-100 hover:bg-red-500/15 disabled:border-white/10 disabled:text-secondary"
                 >
                   {accountDeleteLoading ? text.deletingAccount : text.deleteAccount}
                 </button>
@@ -1782,24 +1973,24 @@ const PortfolioPage: React.FC = () => {
         />
       ) : null}
 
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Card variant="gradient" padding="md">
           <p className="text-xs text-secondary">{text.totalEquity}</p>
-          <p className="mt-1 num text-3xl font-semibold text-foreground">{formatMoney(snapshot?.totalEquity, snapshot?.currency || 'CNY')}</p>
+          <p className="mt-1 num break-words text-3xl font-semibold leading-tight text-foreground">{formatMoney(snapshot?.totalEquity, snapshot?.currency || 'CNY')}</p>
         </Card>
         <Card variant="gradient" padding="md">
           <p className="text-xs text-secondary">{text.totalMarketValue}</p>
-          <p className="mt-1 num text-3xl font-semibold text-foreground">{formatMoney(snapshot?.totalMarketValue, snapshot?.currency || 'CNY')}</p>
+          <p className="mt-1 num break-words text-3xl font-semibold leading-tight text-foreground">{formatMoney(snapshot?.totalMarketValue, snapshot?.currency || 'CNY')}</p>
         </Card>
         <Card variant="gradient" padding="md">
           <p className="text-xs text-secondary">{text.totalCash}</p>
-          <p className="mt-1 num text-3xl font-semibold text-foreground">{formatMoney(snapshot?.totalCash, snapshot?.currency || 'CNY')}</p>
+          <p className="mt-1 num break-words text-3xl font-semibold leading-tight text-foreground">{formatMoney(snapshot?.totalCash, snapshot?.currency || 'CNY')}</p>
         </Card>
         <Card variant="gradient" padding="md">
           <p className="text-xs text-secondary">仓位 / 现金占比</p>
           {positionOverview ? (
             <>
-              <p className="mt-1 num text-3xl font-semibold text-foreground">{positionOverview.stockPct.toFixed(1)}% <span className="text-sm font-normal text-secondary">股票</span></p>
+              <p className="mt-1 num break-words text-3xl font-semibold leading-tight text-foreground">{positionOverview.stockPct.toFixed(1)}% <span className="text-sm font-normal text-secondary">股票</span></p>
               <p className="mt-1 text-xs text-secondary">
                 现金占比 {positionOverview.cashPct.toFixed(1)}%
                 {positionOverview.largestPct !== null ? ` · 最大一只（${positionOverview.largestLabel ?? ''}${positionOverview.largestCode ? ` ${positionOverview.largestCode}` : ''}）占总资产 ${positionOverview.largestPct.toFixed(1)}%` : ''}
@@ -1829,7 +2020,7 @@ const PortfolioPage: React.FC = () => {
 
                 {riskDashboardText.riskFlags}
               </div>
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 {portfolioRiskFlags.map((flag) => (
                   <PortfolioRiskFlagCard key={flag.key} flag={flag} text={riskDashboardText} />
                 ))}
@@ -1870,7 +2061,44 @@ const PortfolioPage: React.FC = () => {
               className="border-none bg-transparent px-4 py-4 shadow-none"
             />
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            {/* 手机：持仓改卡片式，一只股一张卡，不用横拖 1080px 的表 */}
+            {isNarrowScreen ? (
+            <ul className="flex flex-col gap-3">
+              {positionRows.map((row) => {
+                const rowKey = `${row.accountId}-${row.symbol}-${row.market}`;
+                const analyzing = Boolean(analyzingPositionKeys[rowKey]);
+                const signal = signalByPositionKey.get(rowKey);
+                return (
+                  <li key={`m-${rowKey}`} className="rounded-xl border border-border/60 bg-card/50 p-3">
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                      <span className="font-medium text-foreground">{`${row.name?.trim() && row.name.trim() !== row.symbol ? `${row.name.trim()} ` : ''}${row.symbol}`}</span>
+                      <span className="text-xs text-secondary">{row.accountName}</span>
+                      <span className="num ml-auto text-foreground">{`现价 ${hasPositionPrice(row) ? row.lastPrice.toFixed(3) : '--'}`}</span>
+                    </div>
+                    <dl className="num mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[13px] text-secondary">
+                      <div className="flex justify-between gap-2"><dt>{text.quantity}</dt><dd className="text-foreground">{Number(row.quantity).toLocaleString('zh-CN')}</dd></div>
+                      <div className="flex justify-between gap-2"><dt>{text.avgCost}</dt><dd className="text-foreground">{row.avgCost.toFixed(3)}</dd></div>
+                      <div className="flex justify-between gap-2"><dt>{text.marketValue}</dt><dd className="text-foreground">{formatPositionMoney(row.marketValueBase, row)}</dd></div>
+                      <div className="flex justify-between gap-2"><dt>{text.unrealizedPnl}</dt><dd className={hasPositionPrice(row) ? getPnlToneClass(row.unrealizedPnlBase) : ''}>{`${formatPositionMoney(row.unrealizedPnlBase, row)}（${formatSignedPct(row.unrealizedPnlPct)}）`}</dd></div>
+                    </dl>
+                    <div className="mt-2 flex items-start justify-between gap-2">
+                      <div className="min-w-0 text-[13px]"><PortfolioSignalSummary item={signal} loading={portfolioSignalsLoading} /></div>
+                      <button
+                        type="button"
+                        onClick={() => void handleAnalyzePosition(row)}
+                        disabled={analyzing}
+                        className="btn-secondary min-h-10 shrink-0 px-3 text-[13px] disabled:cursor-wait disabled:opacity-60"
+                      >
+                        {analyzing ? text.submitting : text.analyze}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            ) : (
+            <div className="table-scroll">
               <table className="num min-w-[1080px] w-full text-sm">
                 <thead className="text-xs text-secondary border-b border-white/10">
                   <tr>
@@ -1895,8 +2123,10 @@ const PortfolioPage: React.FC = () => {
                     <tr key={rowKey} className="border-b border-white/5">
                       <td className="py-2 pr-2 text-secondary">{row.accountName}</td>
                       <td className="py-2 pr-2 text-foreground">
-                        <span className="font-medium">{row.name?.trim() || '名称未提供'}</span>
-                        <span className="ml-1.5 font-mono text-xs text-secondary">{row.symbol}</span>
+                        <span className="font-medium">{row.name?.trim() && row.name.trim() !== row.symbol ? row.name.trim() : row.symbol}</span>
+                        {row.name?.trim() && row.name.trim() !== row.symbol ? (
+                          <span className="ml-1.5 font-mono text-xs text-secondary">{row.symbol}</span>
+                        ) : null}
                       </td>
                       <td className="whitespace-nowrap py-2 pr-3 text-right">{Number(row.quantity).toLocaleString('zh-CN')}</td>
                       <td className="whitespace-nowrap py-2 pr-3 text-right">{row.avgCost.toFixed(3)}</td>
@@ -1944,6 +2174,8 @@ const PortfolioPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            )}
+            </>
           )}
         </Card>
 
@@ -2033,82 +2265,193 @@ const PortfolioPage: React.FC = () => {
         </Card>
       </section>
 
-      <section className="grid items-start grid-cols-1 gap-4 xl:grid-cols-3">
-        <Card padding="md">
+      <section className="grid grid-cols-1 gap-4 xl:grid-cols-3 xl:items-stretch">
+        <Card className="flex h-full flex-col" padding="md">
           <h3 className="text-base font-semibold text-foreground mb-3">手工录入：交易</h3>
-          <form className="space-y-2" onSubmit={handleTradeSubmit}>
-            <input className={PORTFOLIO_INPUT_CLASS} placeholder="股票代码（例如 600519）" value={tradeForm.symbol}
-              onChange={(e) => updateTradeForm((prev) => ({ ...prev, symbol: e.target.value }))} required />
-            <div className="grid grid-cols-2 gap-2">
-              <input className={PORTFOLIO_INPUT_CLASS} type="date" value={tradeForm.tradeDate}
-                onChange={(e) => updateTradeForm((prev) => ({ ...prev, tradeDate: e.target.value }))} required />
-              <select className={PORTFOLIO_SELECT_CLASS} value={tradeForm.side}
-                onChange={(e) => updateTradeForm((prev) => ({ ...prev, side: e.target.value as PortfolioSide }))}>
-                <option value="buy">买入</option>
-                <option value="sell">卖出</option>
+          <form className="flex flex-1 flex-col gap-2" onSubmit={handleTradeSubmit} noValidate>
+            <EntryField label="录入账户" required>
+              <select
+                aria-label="录入账户"
+                className={PORTFOLIO_SELECT_CLASS}
+                value={entryAccountId === '' ? '' : String(entryAccountId)}
+                onChange={(e) => setEntryAccountId(e.target.value === '' ? '' : Number(e.target.value))}
+                required
+              >
+                <option value="">请选择账户</option>
+                {accounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name} (#{account.id})
+                  </option>
+                ))}
               </select>
+            </EntryField>
+            <EntryField label="股票代码" required>
+              <input className={PORTFOLIO_INPUT_CLASS} placeholder="6 位代码，例如 000657" value={tradeForm.symbol}
+                onChange={(e) => updateTradeForm((prev) => ({ ...prev, symbol: e.target.value }))} required />
+            </EntryField>
+            <StockQuoteHint lookup={tradeQuote} />
+            <div className="grid grid-cols-2 gap-2">
+              <EntryField label="交易日期" required>
+                <input className={PORTFOLIO_INPUT_CLASS} type="date" value={tradeForm.tradeDate}
+                  onChange={(e) => updateTradeForm((prev) => ({ ...prev, tradeDate: e.target.value }))} required />
+              </EntryField>
+              <EntryField label="方向" required>
+                <select className={PORTFOLIO_SELECT_CLASS} value={tradeForm.side}
+                  onChange={(e) => updateTradeForm((prev) => ({ ...prev, side: e.target.value as PortfolioSide }))}>
+                  <option value="buy">买入</option>
+                  <option value="sell">卖出</option>
+                </select>
+              </EntryField>
+            </div>
+            {tradeNonTrading ? (
+              <p className="text-xs text-warning" role="status">非交易日，价格为最近收盘。</p>
+            ) : null}
+            <div className="grid grid-cols-2 gap-2">
+              <EntryField label="数量（股）" required>
+                <input className={PORTFOLIO_INPUT_CLASS} type="number" min="0" step="0.0001" placeholder="例如 1000" value={tradeForm.quantity}
+                  onChange={(e) => updateTradeForm((prev) => ({ ...prev, quantity: e.target.value }))} required />
+              </EntryField>
+              <EntryField label="成交价（元）" required>
+                <input className={PORTFOLIO_INPUT_CLASS} type="number" min="0" step="0.0001" placeholder="例如 35.60" value={tradeForm.price}
+                  onChange={(e) => updateTradeForm((prev) => ({ ...prev, price: e.target.value }))} required />
+              </EntryField>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <input className={PORTFOLIO_INPUT_CLASS} type="number" min="0" step="0.0001" placeholder="数量（必填）" value={tradeForm.quantity}
-                onChange={(e) => updateTradeForm((prev) => ({ ...prev, quantity: e.target.value }))} required />
-              <input className={PORTFOLIO_INPUT_CLASS} type="number" min="0" step="0.0001" placeholder="成交价（必填）" value={tradeForm.price}
-                onChange={(e) => updateTradeForm((prev) => ({ ...prev, price: e.target.value }))} required />
+              <EntryField label="手续费（元）">
+                <input className={PORTFOLIO_INPUT_CLASS} type="number" min="0" step="0.0001" placeholder="留空按 0" value={tradeForm.fee}
+                  onChange={(e) => updateTradeForm((prev) => ({ ...prev, fee: e.target.value }))} />
+              </EntryField>
+              <EntryField label="税费（元）">
+                <input className={PORTFOLIO_INPUT_CLASS} type="number" min="0" step="0.0001" placeholder="留空按 0" value={tradeForm.tax}
+                  onChange={(e) => updateTradeForm((prev) => ({ ...prev, tax: e.target.value }))} />
+              </EntryField>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input className={PORTFOLIO_INPUT_CLASS} type="number" min="0" step="0.0001" placeholder="手续费（可选）" value={tradeForm.fee}
-                onChange={(e) => updateTradeForm((prev) => ({ ...prev, fee: e.target.value }))} />
-              <input className={PORTFOLIO_INPUT_CLASS} type="number" min="0" step="0.0001" placeholder="税费（可选）" value={tradeForm.tax}
-                onChange={(e) => updateTradeForm((prev) => ({ ...prev, tax: e.target.value }))} />
-            </div>
-            <p className="text-xs text-secondary">手续费和税费可留空，系统将按 0 处理。</p>
-            <button type="submit" className="btn-secondary w-full" disabled={!writableAccountId || tradeSubmitting}>提交交易</button>
+            <EntryField label="备注">
+              <input className={PORTFOLIO_INPUT_CLASS} placeholder="例如 正T买入" value={tradeForm.note}
+                onChange={(e) => updateTradeForm((prev) => ({ ...prev, note: e.target.value }))} />
+            </EntryField>
+            {entryErrors.trade ? (
+              <p className="text-xs text-danger" role="alert">{entryErrors.trade}</p>
+            ) : null}
+            <div className="mt-auto pt-2"><button type="submit" className="btn-secondary min-h-11 w-full" disabled={entryAccountId === '' || tradeSubmitting}>{tradeSubmitting ? '提交中…' : '提交交易'}</button></div>
           </form>
         </Card>
 
-        <Card padding="md">
+        <Card className="flex h-full flex-col" padding="md">
           <h3 className="text-base font-semibold text-foreground mb-3">手工录入：资金流水</h3>
-          <form className="space-y-2" onSubmit={handleCashSubmit}>
-            <div className="grid grid-cols-2 gap-2">
-              <input className={PORTFOLIO_INPUT_CLASS} type="date" value={cashForm.eventDate}
-                onChange={(e) => updateCashForm((prev) => ({ ...prev, eventDate: e.target.value }))} required />
-              <select className={PORTFOLIO_SELECT_CLASS} value={cashForm.direction}
-                onChange={(e) => updateCashForm((prev) => ({ ...prev, direction: e.target.value as PortfolioCashDirection }))}>
-                <option value="in">流入</option>
-                <option value="out">流出</option>
+          <form className="flex flex-1 flex-col gap-2" onSubmit={handleCashSubmit} noValidate>
+            <EntryField label="录入账户" required>
+              <select
+                aria-label="录入账户"
+                className={PORTFOLIO_SELECT_CLASS}
+                value={entryAccountId === '' ? '' : String(entryAccountId)}
+                onChange={(e) => setEntryAccountId(e.target.value === '' ? '' : Number(e.target.value))}
+                required
+              >
+                <option value="">请选择账户</option>
+                {accounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name} (#{account.id})
+                  </option>
+                ))}
               </select>
+            </EntryField>
+            <div className="grid grid-cols-2 gap-2">
+              <EntryField label="日期" required>
+                <input className={PORTFOLIO_INPUT_CLASS} type="date" value={cashForm.eventDate}
+                  onChange={(e) => updateCashForm((prev) => ({ ...prev, eventDate: e.target.value }))} required />
+              </EntryField>
+              <EntryField label="方向" required>
+                <select className={PORTFOLIO_SELECT_CLASS} value={cashForm.direction}
+                  onChange={(e) => updateCashForm((prev) => ({ ...prev, direction: e.target.value as PortfolioCashDirection }))}>
+                  <option value="in">流入</option>
+                  <option value="out">流出</option>
+                </select>
+              </EntryField>
             </div>
-            <input className={PORTFOLIO_INPUT_CLASS} type="number" min="0" step="0.0001" placeholder="金额"
-              value={cashForm.amount} onChange={(e) => updateCashForm((prev) => ({ ...prev, amount: e.target.value }))} required />
-            <input className={PORTFOLIO_INPUT_CLASS} placeholder={`币种（可选，默认 ${writableAccount?.baseCurrency || '账户基准币'}）`} value={cashForm.currency}
-              onChange={(e) => updateCashForm((prev) => ({ ...prev, currency: e.target.value }))} />
-            <button type="submit" className="btn-secondary w-full" disabled={!writableAccountId || cashSubmitting}>提交资金流水</button>
+            {cashNonTrading ? (
+              <p className="text-xs text-warning" role="status">非交易日，请确认流水日期。</p>
+            ) : null}
+            <EntryField label="金额" required>
+              <input className={PORTFOLIO_INPUT_CLASS} type="number" min="0" step="0.0001" placeholder="例如 10000"
+                value={cashForm.amount} onChange={(e) => updateCashForm((prev) => ({ ...prev, amount: e.target.value }))} required />
+            </EntryField>
+            <EntryField label="币种">
+              <input className={PORTFOLIO_INPUT_CLASS} placeholder={`默认 ${entryAccount?.baseCurrency || '账户基准币'}`} value={cashForm.currency}
+                onChange={(e) => updateCashForm((prev) => ({ ...prev, currency: e.target.value }))} />
+            </EntryField>
+            <EntryField label="备注">
+              <input className={PORTFOLIO_INPUT_CLASS} placeholder="例如 银证转账" value={cashForm.note}
+                onChange={(e) => updateCashForm((prev) => ({ ...prev, note: e.target.value }))} />
+            </EntryField>
+            {entryErrors.cash ? (
+              <p className="text-xs text-danger" role="alert">{entryErrors.cash}</p>
+            ) : null}
+            <div className="mt-auto pt-2"><button type="submit" className="btn-secondary min-h-11 w-full" disabled={entryAccountId === '' || cashSubmitting}>{cashSubmitting ? '提交中…' : '提交资金流水'}</button></div>
           </form>
         </Card>
 
-        <Card padding="md">
+        <Card className="flex h-full flex-col" padding="md">
           <h3 className="text-base font-semibold text-foreground mb-3">手工录入：公司行为</h3>
-          <form className="space-y-2" onSubmit={handleCorporateSubmit}>
-            <input className={PORTFOLIO_INPUT_CLASS} placeholder="股票代码" value={corpForm.symbol}
-              onChange={(e) => updateCorpForm((prev) => ({ ...prev, symbol: e.target.value }))} required />
-            <div className="grid grid-cols-2 gap-2">
-              <input className={PORTFOLIO_INPUT_CLASS} type="date" value={corpForm.effectiveDate}
-                onChange={(e) => updateCorpForm((prev) => ({ ...prev, effectiveDate: e.target.value }))} required />
-              <select className={PORTFOLIO_SELECT_CLASS} value={corpForm.actionType}
-                onChange={(e) => updateCorpForm((prev) => ({ ...prev, actionType: e.target.value as PortfolioCorporateActionType }))}>
-                <option value="cash_dividend">现金分红</option>
-                <option value="split_adjustment">拆并股调整</option>
+          <form className="flex flex-1 flex-col gap-2" onSubmit={handleCorporateSubmit} noValidate>
+            <EntryField label="录入账户" required>
+              <select
+                aria-label="录入账户"
+                className={PORTFOLIO_SELECT_CLASS}
+                value={entryAccountId === '' ? '' : String(entryAccountId)}
+                onChange={(e) => setEntryAccountId(e.target.value === '' ? '' : Number(e.target.value))}
+                required
+              >
+                <option value="">请选择账户</option>
+                {accounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name} (#{account.id})
+                  </option>
+                ))}
               </select>
+            </EntryField>
+            <EntryField label="股票代码" required>
+              <input className={PORTFOLIO_INPUT_CLASS} placeholder="6 位代码，例如 000657" value={corpForm.symbol}
+                onChange={(e) => updateCorpForm((prev) => ({ ...prev, symbol: e.target.value }))} required />
+            </EntryField>
+            <StockQuoteHint lookup={corpQuote} />
+            <div className="grid grid-cols-2 gap-2">
+              <EntryField label="生效日期" required>
+                <input className={PORTFOLIO_INPUT_CLASS} type="date" value={corpForm.effectiveDate}
+                  onChange={(e) => updateCorpForm((prev) => ({ ...prev, effectiveDate: e.target.value }))} required />
+              </EntryField>
+              <EntryField label="类型" required>
+                <select className={PORTFOLIO_SELECT_CLASS} value={corpForm.actionType}
+                  onChange={(e) => updateCorpForm((prev) => ({ ...prev, actionType: e.target.value as PortfolioCorporateActionType }))}>
+                  <option value="cash_dividend">现金分红</option>
+                  <option value="split_adjustment">拆并股调整</option>
+                </select>
+              </EntryField>
             </div>
+            {corpNonTrading ? (
+              <p className="text-xs text-warning" role="status">非交易日，价格为最近收盘。</p>
+            ) : null}
             {corpForm.actionType === 'cash_dividend' ? (
-              <input className={PORTFOLIO_INPUT_CLASS} type="number" min="0" step="0.000001" placeholder="每股分红"
-                value={corpForm.cashDividendPerShare}
-                onChange={(e) => updateCorpForm((prev) => ({ ...prev, cashDividendPerShare: e.target.value, splitRatio: '' }))} required />
+              <EntryField label="每股分红（元）" required>
+                <input className={PORTFOLIO_INPUT_CLASS} type="number" min="0" step="0.000001" placeholder="例如 0.10"
+                  value={corpForm.cashDividendPerShare}
+                  onChange={(e) => updateCorpForm((prev) => ({ ...prev, cashDividendPerShare: e.target.value, splitRatio: '' }))} required />
+              </EntryField>
             ) : (
-              <input className={PORTFOLIO_INPUT_CLASS} type="number" min="0" step="0.000001" placeholder="拆并股比例"
-                value={corpForm.splitRatio}
-                onChange={(e) => updateCorpForm((prev) => ({ ...prev, splitRatio: e.target.value, cashDividendPerShare: '' }))} required />
+              <EntryField label="拆并股比例" required>
+                <input className={PORTFOLIO_INPUT_CLASS} type="number" min="0" step="0.000001" placeholder="例如 1.5"
+                  value={corpForm.splitRatio}
+                  onChange={(e) => updateCorpForm((prev) => ({ ...prev, splitRatio: e.target.value, cashDividendPerShare: '' }))} required />
+              </EntryField>
             )}
-            <button type="submit" className="btn-secondary w-full" disabled={!writableAccountId || corpSubmitting}>提交企业行为</button>
+            <EntryField label="备注">
+              <input className={PORTFOLIO_INPUT_CLASS} placeholder="例如 年度分红" value={corpForm.note}
+                onChange={(e) => updateCorpForm((prev) => ({ ...prev, note: e.target.value }))} />
+            </EntryField>
+            {entryErrors.corp ? (
+              <p className="text-xs text-danger" role="alert">{entryErrors.corp}</p>
+            ) : null}
+            <div className="mt-auto pt-2"><button type="submit" className="btn-secondary min-h-11 w-full" disabled={entryAccountId === '' || corpSubmitting}>{corpSubmitting ? '提交中…' : '提交企业行为'}</button></div>
           </form>
         </Card>
       </section>

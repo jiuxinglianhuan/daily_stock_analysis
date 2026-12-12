@@ -11,7 +11,7 @@ from threading import RLock
 from types import MappingProxyType
 from typing import Dict, Iterable, Optional
 
-from src.data.stock_mapping import is_meaningful_stock_name
+from src.data.stock_mapping import is_meaningful_stock_name, lookup_static_stock_name
 from src.services.market_symbol_utils import get_suffix_market, suffix_base_lookup_allowed
 from src.services.stock_index_remote_service import (
     get_remote_stock_index_cache_path,
@@ -315,12 +315,22 @@ def get_index_stock_name(stock_code: str) -> str | None:
         return None
 
     stock_name_map = get_stock_name_index_map()
-    for key in _build_lookup_keys(code, code):
+    keys = list(_build_lookup_keys(code, code))
+    # A-share prefix form (sz000657) is not an index key; add the bare code.
+    prefix_match = re.fullmatch(r"(?:sh|sz|bj)(\d{6})", code, flags=re.IGNORECASE)
+    if prefix_match:
+        keys.extend(_build_lookup_keys(prefix_match.group(1), prefix_match.group(1)))
+    for key in keys:
         name = stock_name_map.get(key)
         if is_meaningful_stock_name(name, code):
             return name
 
     return None
+
+
+def resolve_stock_name(stock_code: str) -> str | None:
+    """中文名来源：静态代码映射 → 股票索引；查不到返回 None（不回代码冒充名称）。"""
+    return lookup_static_stock_name(stock_code) or get_index_stock_name(stock_code)
 
 
 def resolve_index_stock_code(query: str) -> str | None:

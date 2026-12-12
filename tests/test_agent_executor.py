@@ -780,7 +780,9 @@ class TestAgentExecutor(unittest.TestCase):
         tool_messages = [msg for msg in result.messages if msg.get("role") == "tool"]
         self.assertEqual(len(tool_messages), 1)
         self.assertEqual(tool_messages[0]["tool_call_id"], "quote_1")
-        self.assertIn("stock_scope_violation", tool_messages[0]["content"])
+        self.assertIn("没确认要查哪只股票", tool_messages[0]["content"])
+        self.assertNotIn("stock_scope_violation", tool_messages[0]["content"])
+        self.assertNotIn("allowed_stock_codes", tool_messages[0]["content"])
 
     def test_run_agent_loop_blocks_numeric_conflicting_stock_code(self):
         executed_calls = []
@@ -820,7 +822,9 @@ class TestAgentExecutor(unittest.TestCase):
         self.assertEqual(result.tool_calls_log[0]["requested_stock_code"], "123456")
         tool_messages = [msg for msg in result.messages if msg.get("role") == "tool"]
         self.assertEqual(len(tool_messages), 1)
-        self.assertIn("stock_scope_violation", tool_messages[0]["content"])
+        self.assertIn("没确认要查哪只股票", tool_messages[0]["content"])
+        self.assertNotIn("stock_scope_violation", tool_messages[0]["content"])
+        self.assertNotIn("allowed_stock_codes", tool_messages[0]["content"])
 
     def test_run_agent_loop_allows_explicit_allowed_stock_code_and_hk_equivalent(self):
         executed_calls = []
@@ -1046,7 +1050,9 @@ class TestAgentExecutor(unittest.TestCase):
                 self.assertEqual(result.tool_calls_log[0]["requested_stock_code"], requested_code)
                 tool_messages = [msg for msg in result.messages if msg.get("role") == "tool"]
                 self.assertEqual(len(tool_messages), 1)
-                self.assertIn("stock_scope_violation", tool_messages[0]["content"])
+                self.assertIn("没确认要查哪只股票", tool_messages[0]["content"])
+                self.assertNotIn("stock_scope_violation", tool_messages[0]["content"])
+                self.assertNotIn("allowed_stock_codes", tool_messages[0]["content"])
 
     def test_run_agent_loop_blocks_indicator_tokens_from_followup(self):
         cases = [
@@ -1100,7 +1106,9 @@ class TestAgentExecutor(unittest.TestCase):
                 self.assertEqual(result.tool_calls_log[0]["requested_stock_code"], requested_code)
                 tool_messages = [msg for msg in result.messages if msg.get("role") == "tool"]
                 self.assertEqual(len(tool_messages), 1)
-                self.assertIn("stock_scope_violation", tool_messages[0]["content"])
+                self.assertIn("没确认要查哪只股票", tool_messages[0]["content"])
+                self.assertNotIn("stock_scope_violation", tool_messages[0]["content"])
+                self.assertNotIn("allowed_stock_codes", tool_messages[0]["content"])
 
     def test_run_agent_loop_blocks_untrusted_context_denied_token(self):
         cases = [
@@ -1159,7 +1167,9 @@ class TestAgentExecutor(unittest.TestCase):
                 self.assertEqual(result.tool_calls_log[0]["requested_stock_code"], requested_code)
                 tool_messages = [msg for msg in result.messages if msg.get("role") == "tool"]
                 self.assertEqual(len(tool_messages), 1)
-                self.assertIn("stock_scope_violation", tool_messages[0]["content"])
+                self.assertIn("没确认要查哪只股票", tool_messages[0]["content"])
+                self.assertNotIn("stock_scope_violation", tool_messages[0]["content"])
+                self.assertNotIn("allowed_stock_codes", tool_messages[0]["content"])
 
     def test_run_agent_loop_rejects_namespaced_tool_name_without_executing_handler(self):
         executed_calls = []

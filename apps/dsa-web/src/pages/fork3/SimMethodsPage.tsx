@@ -93,23 +93,17 @@ const SimMethodsPage: React.FC = () => {
 
         <div className="flex gap-1.5" role="tablist" aria-label="模拟盘页签">
           <button type="button" role="tab" aria-selected={tab === 'accounts'} onClick={() => setSearchParams({})}
-            className={cn('rounded-lg border px-3 py-1.5 text-sm', tab === 'accounts' ? 'border-primary/50 bg-primary/15 font-medium text-primary' : 'border-border/70 text-secondary-text')}>
+            className={cn('min-h-10 flex-1 rounded-lg border px-3 py-2 text-sm sm:flex-none', tab === 'accounts' ? 'border-primary/50 bg-primary/15 font-medium text-primary' : 'border-border/70 text-secondary-text')}>
             账户总览
           </button>
           <button type="button" role="tab" aria-selected={tab === 'backtest'} onClick={() => setSearchParams({ tab: 'backtest' })}
-            className={cn('rounded-lg border px-3 py-1.5 text-sm', tab === 'backtest' ? 'border-primary/50 bg-primary/15 font-medium text-primary' : 'border-border/70 text-secondary-text')}>
+            className={cn('min-h-10 flex-1 rounded-lg border px-3 py-2 text-sm sm:flex-none', tab === 'backtest' ? 'border-primary/50 bg-primary/15 font-medium text-primary' : 'border-border/70 text-secondary-text')}>
             回测（方法验证）
           </button>
         </div>
 
         {tab === 'backtest' ? (
-          <>
-            <div className="rounded-2xl border border-border/70 bg-card/80 p-4 text-sm leading-6 text-secondary-text">
-              <p className="font-semibold text-foreground">回测是干嘛的？</p>
-              <p>拿过去的行情检验判断准不准：比如 AI 说涨，后来到底涨没涨。这里检验的是「AI 判断方向」，和选股方法在模拟盘里的真金白银验证是两回事——方法好不好，最终看左边「账户总览」赚亏了多少元。下面的专业指标都折叠起来了，平时只看方向准确率和胜率就够。</p>
-            </div>
-            <BacktestPage />
-          </>
+          <BacktestPage />
         ) : (
         <>
         {loading && !sim && !methods ? <Loading label="正在加载模拟盘…" /> : null}
@@ -129,20 +123,20 @@ const SimMethodsPage: React.FC = () => {
 
         {sim ? (
           <>
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <div className="rounded-2xl border border-border/60 bg-card/50 p-4">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="rounded-2xl border border-border/60 bg-card/50 p-3.5 sm:p-4">
                 <p className="text-xs text-secondary-text">总本金</p>
                 <p className="mt-1 num text-3xl font-semibold text-foreground">{fmtMoney(sim.total.principal)}</p>
               </div>
-              <div className="rounded-2xl border border-border/60 bg-card/50 p-4">
+              <div className="rounded-2xl border border-border/60 bg-card/50 p-3.5 sm:p-4">
                 <p className="text-xs text-secondary-text">总现值</p>
                 <p className="mt-1 num text-3xl font-semibold text-foreground">{fmtMoney(sim.total.equity)}</p>
               </div>
-              <div className="rounded-2xl border border-border/60 bg-card/50 p-4">
+              <div className="rounded-2xl border border-border/60 bg-card/50 p-3.5 sm:p-4">
                 <p className="text-xs text-secondary-text">总盈亏</p>
                 <p className={cn('mt-1 num text-3xl font-semibold', toneClass(pnlOf(sim.total)))}>{fmtSigned(pnlOf(sim.total))}</p>
               </div>
-              <div className="rounded-2xl border border-border/60 bg-card/50 p-4">
+              <div className="rounded-2xl border border-border/60 bg-card/50 p-3.5 sm:p-4">
                 <p className="text-xs text-secondary-text">总盈亏率（参考）</p>
                 <p className={cn('mt-1 num text-3xl font-semibold', toneClass(pnlPctOf(sim.total)))}>{fmtPct(pnlPctOf(sim.total))}</p>
                 <p className="text-xs text-secondary-text">先看左边赚亏了多少元</p>
@@ -151,7 +145,7 @@ const SimMethodsPage: React.FC = () => {
 
             <SectionCard title="全部模拟账户" subtitle={`共 ${accounts.length} 个账户，按赚亏金额从高到低排 · 模拟，不是真钱`}>
               {sortedAccounts.length === 0 ? <EmptyLine text="暂无模拟账户数据。账本里有模拟账户后，这里会列出每个账户的本金、现值和盈亏。" /> : (
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                   {sortedAccounts.map((a, idx) => (
                     <article key={String(a.id ?? `${a.name}-${idx}`)} className="rounded-xl border border-purple/25 bg-card/50 p-3">
                       <div className="flex items-start justify-between gap-2">
@@ -200,7 +194,7 @@ const SimMethodsPage: React.FC = () => {
                 </div>
               ) : <EmptyLine text="暂无趋势门数据" />}
               {methods.b4b5 ? (
-                <div className="mt-4 grid grid-cols-3 gap-4 text-center">
+                <div className="mt-4 grid grid-cols-3 gap-2 text-center sm:gap-4">
                   <div className="rounded-xl border border-border/60 bg-card/50 p-3">
                     <p className="text-xs text-secondary-text">B4/B5 买到了多少</p>
                     <p className="mt-1 num text-2xl font-semibold text-foreground">{fmtRate(methods.b4b5.fill_rate)}</p>

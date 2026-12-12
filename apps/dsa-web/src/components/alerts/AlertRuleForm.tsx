@@ -29,6 +29,7 @@ import {
   ALERT_THRESHOLD_DIRECTION_OPTIONS,
 } from '../../locales/featureText';
 import { validateStockCode } from '../../utils/validation';
+import { useStockIndex } from '../../hooks/useStockIndex';
 import { Button, Card, Checkbox, Input, Select } from '../common';
 
 const SYMBOL_ALERT_TYPE_OPTIONS = [
@@ -104,6 +105,7 @@ const MAX_REQUESTED_DAYS = 365;
 interface AlertRuleFormProps {
   onSubmit: (payload: AlertRuleCreateRequest) => Promise<boolean | void> | boolean | void;
   isSubmitting?: boolean;
+  onCancel?: () => void;
 }
 
 function isPortfolioScope(scope: AlertTargetScope): boolean {
@@ -124,7 +126,7 @@ function optionsForScope(scope: AlertTargetScope, language: UiLanguage) {
   return scope === 'portfolio_account' ? ALERT_PORTFOLIO_TYPE_OPTIONS[language] : ALERT_SYMBOL_TYPE_OPTIONS[language];
 }
 
-export const AlertRuleForm: React.FC<AlertRuleFormProps> = ({ onSubmit, isSubmitting = false }) => {
+export const AlertRuleForm: React.FC<AlertRuleFormProps> = ({ onSubmit, isSubmitting = false, onCancel }) => {
   const { language } = useUiLanguage();
   const text = ALERT_FORM_TEXT[language];
   const [name, setName] = useState('');
@@ -193,6 +195,23 @@ export const AlertRuleForm: React.FC<AlertRuleFormProps> = ({ onSubmit, isSubmit
       label: `${account.name} #${account.id}`,
     })),
   ], [accounts, text.allAccounts]);
+
+  // 输满 6 位代码（或完整港股/美股代码）后，用现有股票名称索引确认中文名，
+  // 避免代码打错一位建到别的股票上。索引只在代码完整时才加载。
+  const normalizedTarget = target.trim().toUpperCase();
+  const targetCodeComplete = targetScope === 'single_symbol'
+    && (/^\d{6}$/.test(normalizedTarget) || /^HK\d{4,5}$/.test(normalizedTarget) || /^[A-Z]{1,5}(\.[A-Z]{1,2})?$/.test(normalizedTarget));
+  const { index: stockIndex, loading: stockIndexLoading } = useStockIndex(targetCodeComplete);
+  const targetStockName = useMemo(() => {
+    if (!targetCodeComplete || stockIndex.length === 0) return null;
+    const bareCode = normalizedTarget.replace(/^HK/, '');
+    const matches = stockIndex.filter((item) => item.active
+      && (item.displayCode.toUpperCase() === normalizedTarget
+        || item.displayCode.toUpperCase() === bareCode
+        || item.canonicalCode.toUpperCase() === normalizedTarget));
+    const preferred = matches.find((item) => item.assetType === 'stock') ?? matches[0];
+    return preferred?.nameZh ?? null;
+  }, [normalizedTarget, stockIndex, targetCodeComplete]);
 
   const resetParameters = (nextType: AlertType) => {
     if (nextType === 'price_cross') {
@@ -418,6 +437,10 @@ export const AlertRuleForm: React.FC<AlertRuleFormProps> = ({ onSubmit, isSubmit
       submittingRef.current = false;
     }
     if (!mountedRef.current || submitted === false) return;
+    resetForm(false);
+  };
+
+  const resetForm = (full: boolean) => {
     setName('');
     setTarget('');
     setPortfolioTarget('all');
@@ -435,20 +458,45 @@ export const AlertRuleForm: React.FC<AlertRuleFormProps> = ({ onSubmit, isSubmit
     setDPeriod('3');
     setMarketLightStatuses(['red', 'yellow']);
     setMinDrop('10');
-    resetParameters(alertType);
     setEnabled(true);
+    setFormError(null);
+    if (full) {
+      setTargetScope('single_symbol');
+      setAlertType('price_cross');
+      setSeverity('warning');
+      resetParameters('price_cross');
+    } else {
+      resetParameters(alertType);
+    }
+  };
+
+  const handleCancel = () => {
+    if (isSubmitting) return;
+    resetForm(true);
+    onCancel?.();
   };
 
   const renderTargetControl = () => {
     if (targetScope === 'single_symbol') {
       return (
-        <Input
-          label={text.targetCode}
-          value={target}
-          onChange={(event) => setTarget(event.target.value)}
-          placeholder="600519 / AAPL / hk00700"
-          disabled={isSubmitting}
-        />
+        <div className="space-y-1.5">
+          <Input
+            label={text.targetCode}
+            value={target}
+            onChange={(event) => setTarget(event.target.value)}
+            placeholder="600519 / AAPL / hk00700"
+            disabled={isSubmitting}
+          />
+          {targetCodeComplete ? (
+            <p aria-live="polite" className="text-xs text-secondary-text">
+              {targetStockName
+                ? formatUiText(text.targetConfirm, { name: targetStockName, code: normalizedTarget })
+                : stockIndexLoading
+                  ? text.targetNameLoading
+                  : text.targetNameNotFound}
+            </p>
+          ) : null}
+        </div>
       );
     }
     if (targetScope === 'watchlist') {
@@ -794,9 +842,14 @@ export const AlertRuleForm: React.FC<AlertRuleFormProps> = ({ onSubmit, isSubmit
             onChange={(event) => setEnabled(event.target.checked)}
             disabled={isSubmitting}
           />
-          <Button type="submit" isLoading={isSubmitting} loadingText={text.creating}>
-            {text.create}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="secondary" disabled={isSubmitting} onClick={handleCancel}>
+              {text.cancel}
+            </Button>
+            <Button type="submit" isLoading={isSubmitting} loadingText={text.creating}>
+              {text.create}
+            </Button>
+          </div>
         </div>
         {formError ? <p role="alert" className="text-sm text-danger">{formError}</p> : null}
       </form>

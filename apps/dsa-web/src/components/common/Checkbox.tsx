@@ -21,12 +21,12 @@ export const Checkbox: React.FC<CheckboxProps> = ({
   const checkboxId = id ?? generatedId;
 
   return (
-    <div className={cn('flex items-center gap-3', containerClassName)}>
+    <div className={cn('flex min-h-10 items-center gap-3', containerClassName)}>
       <input
         id={checkboxId}
         type="checkbox"
         className={cn(
-          'h-4 w-4 cursor-pointer rounded border border-border/70 bg-base text-cyan transition-all',
+          'h-5 w-5 shrink-0 cursor-pointer rounded border border-border/70 bg-base text-cyan transition-all',
           'focus:ring-2 focus:ring-cyan/20 focus:outline-none',
           'disabled:cursor-not-allowed disabled:opacity-50',
           className

@@ -185,15 +185,16 @@ export const AlertRuleList: React.FC<AlertRuleListProps> = ({
       </div>
 
       {rules.length === 0 ? (
-        <div className="flex min-h-[220px] flex-1 items-center justify-center">
+        <div className="flex items-center justify-center">
           <EmptyState
             icon={<Bell className="h-6 w-6" />}
             title={isLoading ? text.loadingRules : text.emptyTitle}
             description={text.emptyDescription}
           />
         </div>
-      ) : (
-        <div className="min-h-0 flex-1 overflow-x-auto">
+      ) : (<>
+        <p className="table-scroll-hint">规则表可左右滑动查看 →</p>
+        <div className="table-scroll min-h-0">
           <table className="w-full min-w-[960px] text-left text-sm">
             <thead className="border-b border-border/60 text-xs uppercase text-muted-text">
               <tr>
@@ -279,13 +280,14 @@ export const AlertRuleList: React.FC<AlertRuleListProps> = ({
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       <Pagination
         currentPage={page}
         totalPages={totalPages}
         onPageChange={onPageChange}
-        className="mt-5"
+        className="mt-4"
       />
 
       <ConfirmDialog

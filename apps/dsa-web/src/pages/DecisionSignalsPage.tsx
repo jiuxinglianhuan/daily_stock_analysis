@@ -1081,7 +1081,7 @@ const DecisionSignalsPage: React.FC<{ embedded?: boolean }> = ({ embedded = fals
                 message={reassessResponse.blockedReason}
               />
             ) : null}
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <div className="rounded-lg border border-border/50 bg-background/40 p-3">
                 <p className="text-xs text-secondary-text">{t('decisionSignals.action')}</p>
                 <p className="mt-1 text-sm font-semibold text-foreground">{actionLabels[preview.action]}</p>
@@ -1099,7 +1099,7 @@ const DecisionSignalsPage: React.FC<{ embedded?: boolean }> = ({ embedded = fals
                 <p className="mt-1 text-sm font-semibold text-foreground">{preview.horizon ?? '-'}</p>
               </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <div className="rounded-lg border border-border/50 bg-background/40 p-3">
                 <p className="text-xs text-secondary-text">{t('decisionSignals.entryRange')}</p>
                 <p className="mt-1 text-sm text-foreground">
@@ -1371,7 +1371,7 @@ const DecisionSignalsPage: React.FC<{ embedded?: boolean }> = ({ embedded = fals
             <p className="text-sm text-secondary-text">{t('common.loading')}...</p>
           ) : outcomeStats && outcomeStats.total > 0 ? (
             <div>
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+              <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
                 <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
                   <p className="text-xs text-secondary-text">{t('decisionSignals.statsTotal')}</p>
                   <p className="mt-1 num text-3xl font-semibold text-foreground">{outcomeStats.total}</p>

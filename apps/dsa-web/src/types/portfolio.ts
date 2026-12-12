@@ -9,6 +9,8 @@ export interface PortfolioAccountItem {
   id: number;
   ownerId?: string | null;
   name: string;
+  /** fork3 真实/模拟标记；缺失时前端按账户名兜底判断。 */
+  kind?: 'real' | 'sim' | string | null;
   broker?: string | null;
   market: 'cn' | 'hk' | 'us' | 'jp' | 'kr' | 'tw' | 'au';
   baseCurrency: string;
@@ -31,6 +33,8 @@ export interface PortfolioAccountCreateRequest {
 
 export interface PortfolioPositionItem {
   symbol: string;
+  /** 股票中文名（后端代码映射/股票索引）；查不到为 null，只显示代码。 */
+  name?: string | null;
   market: string;
   currency: string;
   quantity: number;

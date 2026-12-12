@@ -1517,13 +1517,13 @@ const SettingsPage: React.FC = () => {
       <div className="mb-4 rounded-lg border settings-border bg-card/90 px-4 py-4 shadow-soft-card backdrop-blur-sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">{t('settings.pageTitle')}</h1>
+            <h1 className="text-[22px] font-semibold leading-7 tracking-tight text-foreground">{t('settings.pageTitle')}</h1>
             <p className="max-w-3xl text-xs leading-5 text-muted-text sm:text-sm sm:leading-6">
               {t('settings.pageDescription')}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 [&>button]:flex-1 sm:w-auto sm:[&>button]:flex-none">
             <Button
               type="button"
               variant={securityOpen ? 'settings-primary' : 'settings-secondary'}
@@ -1575,14 +1575,14 @@ const SettingsPage: React.FC = () => {
                 onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder={t('settings.searchPlaceholder')}
                 aria-label={t('settings.searchPlaceholder')}
-                className="w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] py-2 pl-8 pr-8 text-sm text-foreground placeholder:text-muted-text focus:border-[hsl(var(--primary))] focus:outline-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
+                className="min-h-11 w-full rounded-md border border-[var(--settings-border)] bg-[var(--settings-surface)] py-2 pl-8 pr-10 text-sm text-foreground placeholder:text-muted-text focus:border-[hsl(var(--primary))] focus:outline-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
               />
               {searchQuery ? (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label={t('settings.searchClear')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-text hover:text-foreground"
+                  className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded text-muted-text hover:text-foreground"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -1593,7 +1593,7 @@ const SettingsPage: React.FC = () => {
                 type="button"
                 aria-pressed={settingsMode === 'all'}
                 onClick={() => setSettingsMode('all')}
-                className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`min-h-10 rounded px-3 py-1 text-[13px] font-medium transition-colors ${
                   settingsMode === 'all'
                     ? 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]'
                     : 'text-secondary-text hover:text-foreground'
@@ -1605,7 +1605,7 @@ const SettingsPage: React.FC = () => {
                 type="button"
                 aria-pressed={settingsMode === 'essential'}
                 onClick={() => setSettingsMode('essential')}
-                className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`min-h-10 rounded px-3 py-1 text-[13px] font-medium transition-colors ${
                   settingsMode === 'essential'
                     ? 'bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]'
                     : 'text-secondary-text hover:text-foreground'
@@ -1673,7 +1673,7 @@ const SettingsPage: React.FC = () => {
         <NotifyChannels />
       </section>
 
-      <section id="usage" className="mb-4 space-y-3">
+      <section id="usage" className="mb-4 rounded-lg border settings-border bg-card/90 px-4 py-3 shadow-soft-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-foreground">用量</h2>
@@ -1683,14 +1683,14 @@ const SettingsPage: React.FC = () => {
             {usageOpen ? '收起用量' : '展开用量'}
           </Button>
         </div>
-        {usageOpen ? <TokenUsagePage /> : null}
+        {usageOpen ? <div className="mt-3 min-w-0"><TokenUsagePage /></div> : null}
       </section>
 
       {isLoading ? (
         <SettingsLoading />
       ) : (
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[212px_minmax(0,1fr)]">
-          <aside className="lg:sticky lg:top-4 lg:self-start">
+          <aside className="sticky top-[4.25rem] z-30 lg:top-24 lg:self-start">
             <SettingsCategoryNav
               categories={categories}
               itemsByCategory={itemsByCategory}
@@ -2090,7 +2090,7 @@ const SettingsPage: React.FC = () => {
       )}
 
       {toast ? (
-        <div className="fixed bottom-5 right-5 z-50 w-[320px] max-w-[calc(100vw-24px)]">
+        <div className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-[320px] sm:max-w-[calc(100vw-24px)]">
           {toast.type === 'success'
             ? (
                 <SettingsAlert

@@ -13,7 +13,7 @@ import {
 } from '../components/alerts/AlertRuleList';
 import { AlertTriggerHistory } from '../components/alerts/AlertTriggerHistory';
 import { NotifyChannels } from '../components/fork31/NotifyChannels';
-import { ApiErrorAlert, AppPage, Card, EmptyState, InlineAlert, Loading, PageHeader } from '../components/common';
+import { ApiErrorAlert, AppPage, Button, Card, EmptyState, InlineAlert, Loading, PageHeader } from '../components/common';
 import type {
   AlertNotificationItem,
   AlertRuleCreateRequest,
@@ -252,6 +252,7 @@ const AlertsPage: React.FC = () => {
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [notificationsError, setNotificationsError] = useState<ParsedApiError | null>(null);
 
+  const [showCreateForm, setShowCreateForm] = useState(true);
   const [createLoading, setCreateLoading] = useState(false);
   const [createError, setCreateError] = useState<ParsedApiError | null>(null);
   const [createSuccess, setCreateSuccess] = useState<string | null>(null);
@@ -503,7 +504,7 @@ const AlertsPage: React.FC = () => {
   };
 
   return (
-    <AppPage className="space-y-5">
+    <AppPage className="space-y-4">
       <PageHeader
         eyebrow="盯盘提醒"
         title="告警中心"
@@ -517,7 +518,7 @@ const AlertsPage: React.FC = () => {
           message={createSuccess}
           variant="success"
           action={(
-            <button type="button" className="text-sm underline" onClick={() => setCreateSuccess(null)}>
+            <button type="button" className="inline-flex min-h-10 items-center text-sm underline" onClick={() => setCreateSuccess(null)}>
               关闭
             </button>
           )}
@@ -542,7 +543,7 @@ const AlertsPage: React.FC = () => {
               message={feedback.message}
               variant="warning"
               action={(
-                <button type="button" className="text-sm underline" onClick={dismissFeedback}>
+                <button type="button" className="inline-flex min-h-10 items-center text-sm underline" onClick={dismissFeedback}>
                   关闭
                 </button>
               )}
@@ -567,11 +568,23 @@ const AlertsPage: React.FC = () => {
 
       <NotifyChannels />
 
-      <div className="grid items-stretch gap-5 xl:grid-cols-[380px_minmax(0,1fr)]">
-        <AlertRuleForm onSubmit={handleCreateRule} isSubmitting={createLoading} />
-        <div className="flex h-full min-h-0 flex-col gap-4">
+      <div className="grid items-start gap-4 xl:grid-cols-[380px_minmax(0,1fr)]">
+        {showCreateForm ? (
+          <AlertRuleForm
+            onSubmit={handleCreateRule}
+            isSubmitting={createLoading}
+            onCancel={() => setShowCreateForm(false)}
+          />
+        ) : (
+          <Card title="创建告警规则" subtitle="Web 告警中心" variant="bordered" padding="md">
+            <Button type="button" onClick={() => setShowCreateForm(true)}>
+              新建告警规则
+            </Button>
+          </Card>
+        )}
+        <div className="flex min-h-0 min-w-0 flex-col gap-4">
           <AlertRuleList
-            className="flex h-full min-h-0 flex-col"
+            className="flex min-h-0 flex-col"
             rules={rules}
             total={rulesTotal}
             page={rulesPage}
@@ -616,8 +629,9 @@ const AlertsPage: React.FC = () => {
             description="当前没有可展示的通知尝试明细；告警触发仍会按已配置通知渠道发送。"
           />
         ) : null}
-        {!notificationsLoading && notifications.length > 0 ? (
-          <div className="overflow-x-auto">
+        {!notificationsLoading && notifications.length > 0 ? (<>
+          <p className="table-scroll-hint">表格可左右滑动查看 →</p>
+          <div className="table-scroll">
             <table className="w-full min-w-[680px] text-left text-sm">
               <thead className="border-b border-border/60 text-xs uppercase text-muted-text">
                 <tr>
@@ -643,6 +657,7 @@ const AlertsPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          </>
         ) : null}
       </Card>
     </AppPage>

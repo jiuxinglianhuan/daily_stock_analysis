@@ -82,6 +82,95 @@ def set_notify_channels(updates: dict) -> dict:
     return get_notify_channels()
 
 
+def _send_one_channel(channel: str, title: str, body: str) -> bool:
+    """单渠道实际发送（复用现有发送工具）；异常向上抛，由调用方隔离。"""
+    if channel == "bark":
+        from src.fork3.bark_sender import send_bark
+        return send_bark(title, body)
+    if channel == "email":
+        from src.config import get_config
+        from src.notification_sender.email_sender import EmailSender
+        return EmailSender(get_config()).send_to_email(body, subject=title)
+    from src.config import get_config
+    from src.notification_sender.pushplus_sender import PushplusSender
+    return PushplusSender(get_config()).send_to_pushplus(body, title=title)
+
+
+def dispatch_alert_channels(channels, title: str, body: str, *,
+                            sender=None, settings=None):
+    """按告警规则 channels 分发通知。
+
+    返回 None 表示规则未指定渠道，调用方保持原有默认发送行为；
+    否则返回逐渠道结果列表（dict: channel/success/skipped/error_code/
+    diagnostics，diagnostics 为中文原因）。未启用/未配置/未知渠道跳过，
+    单渠道失败（返回 False 或抛异常）不阻断其他渠道。
+    sender/settings 仅供测试注入，默认走真实发送工具与渠道开关。
+    """
+    if channels is None:
+        return None
+    if isinstance(channels, str):
+        channels = [channels]
+    if not isinstance(channels, (list, tuple)):
+        logger.warning("[fork3] alert channels is not a list, skipping dispatch: %r", channels)
+        return [{"channel": "__dispatch__", "success": False, "skipped": True,
+                 "error_code": "invalid_channels",
+                 "diagnostics": "告警规则通知渠道格式不正确，已跳过发送"}]
+    if not channels:
+        return None
+    if settings is None:
+        try:
+            settings = get_notify_channels()
+        except Exception as exc:  # noqa: BLE001 - 开关读取失败按默认开关+配置状态继续
+            logger.warning("[fork3] failed to read notify channel settings: %s", exc)
+            settings = {c: {"enabled": _DEFAULTS[c], "configured": _configured(c)}
+                        for c in CHANNELS}
+    send = sender or _send_one_channel
+    results = []
+    seen = set()
+    for item in channels:
+        channel = str(item or "").strip().lower()
+        if channel in seen:
+            continue
+        seen.add(channel)
+        if channel not in CHANNELS:
+            logger.warning("[fork3] unknown alert notify channel skipped: %s", channel or "(empty)")
+            results.append({"channel": channel or "__unknown__", "success": False,
+                            "skipped": True, "error_code": "unknown_channel",
+                            "diagnostics": f"未知通知渠道：{item}，已跳过发送"})
+            continue
+        label = _CHANNEL_LABELS[channel]
+        entry = settings.get(channel) or {}
+        if not entry.get("enabled"):
+            logger.info("[fork3] alert notify channel %s disabled, skipping", channel)
+            results.append({"channel": channel, "success": False, "skipped": True,
+                            "error_code": "channel_disabled",
+                            "diagnostics": f"{label} 渠道未启用，已跳过发送"})
+            continue
+        if not entry.get("configured"):
+            logger.info("[fork3] alert notify channel %s not configured, skipping", channel)
+            results.append({"channel": channel, "success": False, "skipped": True,
+                            "error_code": "channel_not_configured",
+                            "diagnostics": f"{label} 渠道尚未配置，已跳过发送"})
+            continue
+        try:
+            ok = bool(send(channel, title, body))
+        except Exception as exc:  # noqa: BLE001 - 单渠道失败不阻断其他渠道
+            logger.warning("[fork3] alert notify channel %s failed: %s", channel, exc)
+            results.append({"channel": channel, "success": False, "skipped": False,
+                            "error_code": "send_failed",
+                            "diagnostics": f"{label} 发送失败：{exc}"})
+            continue
+        if not ok:
+            logger.warning("[fork3] alert notify channel %s not confirmed delivered", channel)
+            results.append({"channel": channel, "success": False, "skipped": False,
+                            "error_code": "send_failed",
+                            "diagnostics": f"{label} 发送失败：服务未确认送达"})
+            continue
+        results.append({"channel": channel, "success": True, "skipped": False,
+                        "error_code": None, "diagnostics": f"{label} 已发送"})
+    return results
+
+
 def test_notify_channel(channel: str) -> dict:
     """发一条测试通知；未配置/失败返回中文错误，不抛异常。"""
     channel = str(channel or "").strip().lower()
@@ -100,17 +189,7 @@ def test_notify_channel(channel: str) -> dict:
     title = "DSA 通知测试"
     body = f"这是一条 {label} 测试通知，收到说明渠道通畅。"
     try:
-        if channel == "bark":
-            from src.fork3.bark_sender import send_bark
-            ok = send_bark(title, body)
-        elif channel == "email":
-            from src.config import get_config
-            from src.notification_sender.email_sender import EmailSender
-            ok = EmailSender(get_config()).send_to_email(body, subject=title)
-        else:
-            from src.config import get_config
-            from src.notification_sender.pushplus_sender import PushplusSender
-            ok = PushplusSender(get_config()).send_to_pushplus(body, title=title)
+        ok = _send_one_channel(channel, title, body)
     except Exception as exc:  # noqa: BLE001 - 测试失败要人话返回，不崩溃
         logger.warning("[fork3] notify test failed channel=%s: %s", channel, exc)
         return {"ok": False, "channel": channel,

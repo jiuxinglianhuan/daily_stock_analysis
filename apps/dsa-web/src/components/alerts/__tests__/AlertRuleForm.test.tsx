@@ -14,6 +14,27 @@ vi.mock('../../../api/portfolio', () => ({
   },
 }));
 
+vi.mock('../../../hooks/useStockIndex', () => ({
+  useStockIndex: (enabled = true) => ({
+    index: enabled ? [
+      {
+        canonicalCode: '000657.SZ', displayCode: '000657', nameZh: '中钨高新',
+        pinyinFull: '', pinyinAbbr: '', aliases: [], market: 'CN',
+        assetType: 'stock', active: true, popularity: 100,
+      },
+      {
+        canonicalCode: '600519.SH', displayCode: '600519', nameZh: '贵州茅台',
+        pinyinFull: '', pinyinAbbr: '', aliases: [], market: 'CN',
+        assetType: 'stock', active: true, popularity: 100,
+      },
+    ] : [],
+    loading: false,
+    error: null,
+    fallback: false,
+    loaded: true,
+  }),
+}));
+
 describe('AlertRuleForm', () => {
   const onSubmit = vi.fn();
 
@@ -378,5 +399,31 @@ describe('AlertRuleForm', () => {
     } finally {
       consoleErrorSpy.mockRestore();
     }
+  });
+
+  it('shows the Chinese name for confirmation after a full 6-digit code', () => {
+    render(<AlertRuleForm onSubmit={onSubmit} />);
+
+    fireEvent.change(screen.getByLabelText('标的代码'), { target: { value: '00065' } });
+    expect(screen.queryByText(/已确认/)).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('标的代码'), { target: { value: '000657' } });
+    expect(screen.getByText('已确认：中钨高新（000657）')).toBeInTheDocument();
+  });
+
+  it('cancel resets the form and notifies the parent to close', () => {
+    const onCancel = vi.fn();
+    render(<AlertRuleForm onSubmit={onSubmit} onCancel={onCancel} />);
+
+    fireEvent.change(screen.getByLabelText('规则名称'), { target: { value: '临时规则' } });
+    fireEvent.change(screen.getByLabelText('标的代码'), { target: { value: '000657' } });
+    fireEvent.change(screen.getByLabelText('价格阈值'), { target: { value: '36.6' } });
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('规则名称')).toHaveValue('');
+    expect(screen.getByLabelText('标的代码')).toHaveValue('');
+    expect(screen.getByLabelText('价格阈值')).toHaveValue(null);
   });
 });

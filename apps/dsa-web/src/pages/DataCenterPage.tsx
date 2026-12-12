@@ -256,8 +256,9 @@ const DataCenterPage: React.FC = () => {
           <Card title="每一项数据的新鲜程度" subtitle="哪项数据是新的、哪项过期或还没检测" variant="bordered" padding="md">
             {overview.datasets.length === 0 ? (
               <EmptyState title="还没有数据新鲜程度的记录" description="等下一次分析跑完，这里会逐项列出来。" />
-            ) : (
-              <div className="overflow-x-auto">
+            ) : (<>
+              <p className="table-scroll-hint">表格可左右滑动查看 →</p>
+              <div className="table-scroll">
                 <table className="w-full min-w-[720px] text-left text-sm">
                   <thead className="border-b border-border/60 text-xs uppercase text-muted-text">
                     <tr>
@@ -281,6 +282,7 @@ const DataCenterPage: React.FC = () => {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </Card>
 

@@ -48,6 +48,8 @@ const OverviewPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [date, setDate] = useState('');
+  // 刷新反馈：成功显示「已刷新 HH:MM:SS」，失败走下方中文提示，不再点了没反应。
+  const [refreshedAt, setRefreshedAt] = useState<string | null>(null);
 
   const load = useCallback(async (targetDate?: string) => {
     setLoading(true);
@@ -70,6 +72,7 @@ const OverviewPage: React.FC = () => {
       overview.completeness = { ...overview.completeness, codes: overview.completeness.codes ?? [], items: Array.isArray(overview.completeness.items) ? overview.completeness.items : [] };
       overview.newsnow = { sources: Array.isArray(overview.newsnow.sources) ? overview.newsnow.sources : [] };
       setData(overview);
+      setRefreshedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }));
       if (overview.date) setDate(overview.date);
     } catch (err) {
       setError(plainError(err));
@@ -114,16 +117,19 @@ const OverviewPage: React.FC = () => {
           title="总览"
           description="今天的报告结论、真实持仓与计划触发点、判断对照、商品与同行、数据是否齐全、公告与新闻。"
           actions={(
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <input
                 type="date"
                 aria-label="总览日期"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="input-surface h-10 rounded-xl border bg-transparent px-3 text-sm text-foreground"
+                className="input-surface h-10 min-w-[9.5rem] flex-1 rounded-xl border bg-transparent px-3 text-sm text-foreground sm:flex-none"
               />
-              <Button variant="secondary" onClick={() => void load(date)} disabled={loading}>按日期查看</Button>
-              <Button onClick={() => void load()} disabled={loading}>刷新</Button>
+              <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => void load(date)} disabled={loading} aria-busy={loading}>{loading ? '加载中…' : '按日期查看'}</Button>
+              <Button className="flex-1 sm:flex-none" onClick={() => void load()} disabled={loading} aria-busy={loading}>{loading ? '刷新中…' : '刷新'}</Button>
+              <span role="status" aria-live="polite" className="w-full text-xs text-secondary-text sm:w-auto">
+                {loading ? '正在刷新…' : refreshedAt ? `已刷新 ${refreshedAt}` : ''}
+              </span>
             </div>
           )}
         />
@@ -148,7 +154,7 @@ const OverviewPage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <h2 className="text-base font-semibold text-foreground">真实账户</h2>
                   <Badge variant="info">真钱</Badge>
-                  <Link to="/portfolio" className="ml-auto text-sm text-cyan hover:underline">去持仓页</Link>
+                  <Link to="/portfolio" className="ml-auto inline-flex min-h-10 items-center text-sm text-cyan hover:underline">去持仓页</Link>
                 </div>
                 {realTotal === null && realMv === null ? (
                   <p className="mt-3 text-sm text-secondary-text">真实账户汇总暂时拿不到。下面「真实持仓」里有每只股的市值和盈亏；汇总接口好了这里会自动显示总资产。</p>
@@ -173,7 +179,7 @@ const OverviewPage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <h2 className="text-base font-semibold text-foreground">模拟盘汇总</h2>
                   <Badge variant="history">模拟 · 不是真钱</Badge>
-                  <Link to="/sim" className="ml-auto text-sm text-cyan hover:underline">去模拟盘</Link>
+                  <Link to="/sim" className="ml-auto inline-flex min-h-10 items-center text-sm text-cyan hover:underline">去模拟盘</Link>
                 </div>
                 {simSummary ? (
                   <>
@@ -202,7 +208,7 @@ const OverviewPage: React.FC = () => {
                 : missingItems.length === 0
                   ? '没事，关键数据都齐全。'
                   : `有 ${missingItems.length} 项数据缺失（${[...new Set(missingItems.map((i) => i.item))].join('、')}），相关结论要打个折扣。`}
-              <Link to="/data" className="ml-2 text-cyan hover:underline">看数据健康</Link>
+              <Link to="/data" className="ml-2 inline-flex min-h-10 items-center text-cyan hover:underline">看数据健康</Link>
             </p>
 
             <div className="grid items-start gap-4 xl:grid-cols-2">
@@ -216,8 +222,8 @@ const OverviewPage: React.FC = () => {
                         <span className="text-secondary-text">DSA {r.verdict ?? '缺失'}</span>
                         <span className="text-secondary-text">Muse {claudeByCode.get(r.code) ?? '暂无记录'}</span>
                         <span className="text-secondary-text">评分 {fmtNum(r.score, 0)}</span>
-                        <span className="num ml-auto w-20 text-right text-foreground">{fmtNum(r.close)}</span>
-                        <span className={cn('num w-20 text-right', toneClass(r.change_pct))}>{fmtPct(r.change_pct)}</span>
+                        <span className="num ml-auto text-right text-foreground sm:w-20">{fmtNum(r.close)}</span>
+                        <span className={cn('num text-right sm:w-20', toneClass(r.change_pct))}>{fmtPct(r.change_pct)}</span>
                       </li>
                     ))}
                   </ul>
@@ -227,15 +233,15 @@ const OverviewPage: React.FC = () => {
               <SectionCard
                 title="真实持仓"
                 subtitle="真钱持仓（不含模拟盘）：现价、盈亏、距最近触发点还有多远"
-                actions={<Link to="/settings?section=security" className="text-sm text-cyan hover:underline">编辑计划</Link>}
+                actions={<Link to="/settings?section=security" className="inline-flex min-h-10 items-center text-sm text-cyan hover:underline">编辑计划</Link>}
               >
                 {data.holdings.length === 0 ? <EmptyLine text="暂无真实持仓数据。录入真实持仓后，这里会显示现价、浮盈和距触发点的距离。" /> : (
                   <div className="flex flex-col gap-4">
                     {data.holdings.map((h) => (
                       <div key={h.code} className="rounded-xl border border-border/60 bg-card/50 p-3">
                         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-                          <span className="font-medium text-foreground">{h.name ?? h.code}</span>
-                          <span className="text-xs text-secondary-text">{h.name ? h.code : '名称未提供'}</span>
+                          <span className="font-medium text-foreground">{h.name && h.name !== h.code ? h.name : h.code}</span>
+                          {h.name && h.name !== h.code ? <span className="text-xs text-secondary-text">{h.code}</span> : null}
                           <span className="text-secondary-text">{fmtNum(h.shares, 0)} 股</span>
                           <span className="num ml-auto text-foreground">现价 {fmtNum(h.current_price, 3)}</span>
                         </div>
@@ -252,7 +258,7 @@ const OverviewPage: React.FC = () => {
                         )}
                         {h.triggers.length > 0 ? (
                           <details className="mt-2">
-                            <summary className="cursor-pointer text-xs text-secondary-text hover:text-foreground">全部计划触发点（{h.triggers.length} 个）</summary>
+                            <summary className="flex min-h-10 cursor-pointer items-center text-xs text-secondary-text hover:text-foreground">全部计划触发点（{h.triggers.length} 个）</summary>
                           <ul className="mt-1.5 flex flex-col gap-0.5 text-xs text-secondary-text">
                             {h.triggers.map((t, idx) => (
                               <li key={`${t.label}-${idx}`} className="flex flex-wrap gap-x-2">
@@ -276,8 +282,8 @@ const OverviewPage: React.FC = () => {
               </SectionCard>
             </div>
 
-            <SectionCard title="判断对照账本" subtitle="DSA 与 Muse 谁更准：看次日涨跌方向，观望按 ±1.5% 以内算对" actions={<Link to="/ai-compare" className="text-sm text-cyan hover:underline">去 AI 对照</Link>}>
-              <div className="grid grid-cols-2 gap-4 text-center sm:grid-cols-4">
+            <SectionCard title="判断对照账本" subtitle="DSA 与 Muse 谁更准：看次日涨跌方向，观望按 ±1.5% 以内算对" actions={<Link to="/ai-compare" className="inline-flex min-h-10 items-center text-sm text-cyan hover:underline">去 AI 对照</Link>}>
+              <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
                 <div className="rounded-xl border border-border/60 bg-card/50 p-3">
                   <p className="text-xs text-secondary-text">系统命中率</p>
                   <p className="mt-1 num text-3xl font-semibold text-foreground">{fmtRate(data.ledger.summary.dsa_hit_rate)}</p>
@@ -299,8 +305,9 @@ const OverviewPage: React.FC = () => {
                   <p className="text-xs text-secondary-text">条</p>
                 </div>
               </div>
-              {data.ledger.recent.length === 0 ? <EmptyLine text="暂无判断对照记录" /> : (
-                <div className="mt-3 overflow-x-auto">
+              {data.ledger.recent.length === 0 ? <EmptyLine text="暂无判断对照记录" /> : (<>
+                <p className="table-scroll-hint mt-3">表格可左右滑动查看 →</p>
+                <div className="table-scroll">
                   <table className="w-full min-w-[640px] text-left text-sm">
                     <thead>
                       <tr className="border-b border-border/60 text-xs text-secondary-text">
@@ -330,7 +337,7 @@ const OverviewPage: React.FC = () => {
                     </tbody>
                   </table>
                 </div>
-              )}
+              </>)}
             </SectionCard>
 
             <div className="grid items-start gap-4 xl:grid-cols-2">
@@ -338,12 +345,12 @@ const OverviewPage: React.FC = () => {
                 {data.commodities.length === 0 ? <EmptyLine text="暂无商品价格数据" /> : (
                   <ul className="divide-y divide-border/50">
                     {data.commodities.map((c) => (
-                      <li key={c.symbol} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-0.5 py-2 text-sm">
-                        <span className="min-w-0 truncate font-medium text-foreground">{c.name ?? c.symbol}</span>
+                      <li key={c.symbol} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2 text-sm">
+                        <span className="min-w-0 flex-1 truncate font-medium text-foreground">{c.name ?? c.symbol}</span>
                         {c.stale ? <Badge variant="warning">数据已过期</Badge> : null}
                         <span className="num whitespace-nowrap text-right text-foreground">{c.price == null ? '—' : `${fmtNum(c.price)} ${c.unit ?? ''}`.trim()}</span>
-                        <span className={cn('num w-24 whitespace-nowrap text-right', toneClass(c.week_change_pct))}>周 {fmtPct(c.week_change_pct)}</span>
-                        <span className="col-span-3 text-xs text-secondary-text">{c.date ?? '—'}{c.source ? ` · ${c.source}` : ''}</span>
+                        <span className={cn('num whitespace-nowrap text-right sm:w-24', toneClass(c.week_change_pct))}>周 {fmtPct(c.week_change_pct)}</span>
+                        <span className="w-full text-xs text-secondary-text">{c.date ?? '—'}{c.source ? ` · ${c.source}` : ''}</span>
                       </li>
                     ))}
                   </ul>
@@ -377,8 +384,9 @@ const OverviewPage: React.FC = () => {
             <SectionCard title="数据是否齐全" subtitle={`每只票逐项数据状态${data.completeness.date ? `（${data.completeness.date}）` : ''}：实测 / 外部补齐 / 估算 / 缺失`}>
               {completenessMatrix.codes.length === 0 || completenessMatrix.itemNames.length === 0 ? (
                 <EmptyLine text="暂无数据完整度记录" />
-              ) : (
-                <div className="overflow-x-auto">
+              ) : (<>
+                <p className="table-scroll-hint">表格可左右滑动查看 →</p>
+                <div className="table-scroll">
                   <table className="w-full min-w-[560px] text-left text-sm">
                     <thead>
                       <tr className="border-b border-border/60 text-xs text-secondary-text">
@@ -411,7 +419,7 @@ const OverviewPage: React.FC = () => {
                     </tbody>
                   </table>
                 </div>
-              )}
+              </>)}
             </SectionCard>
 
             <div className="grid items-start gap-4 xl:grid-cols-2">
@@ -430,7 +438,7 @@ const OverviewPage: React.FC = () => {
                             <span className="num text-xs text-secondary-text">{fmtDateTimeZh(a.published_at)}</span>
                           </div>
                           {a.url ? (
-                            <a href={a.url} target="_blank" rel="noreferrer" className="mt-0.5 block text-foreground hover:text-cyan hover:underline">{a.title}</a>
+                            <a href={a.url} target="_blank" rel="noreferrer" className="mt-0.5 block py-1 leading-6 text-foreground hover:text-cyan hover:underline">{a.title}</a>
                           ) : (
                             <p className="mt-0.5 text-foreground">{a.title}</p>
                           )}

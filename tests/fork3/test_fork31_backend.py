@@ -26,18 +26,18 @@ def _seed_portfolio(db_path):
             (1, '真实持仓', '', 1),
             (2, 'M26模拟盘', '', 1),
             (3, '已停用账户', '', 0);
-        -- 真实账户中钨 9100 股：fifo/avg 两行，SUM 会双算成 18200
+        -- 真实账户示例股 1000 股：fifo/avg 两行，SUM 会双算成 2000
         INSERT INTO portfolio_positions VALUES
-            (1, 1, 'fifo', '000657', 'cn', 'CNY', 9100, 36.5, 332150.0, 36.07, 328237.0, -3913.0, '2026-12-11 16:00'),
-            (2, 1, 'avg',  '000657', 'cn', 'CNY', 9100, 36.323, 330539.3, 36.07, 328237.0, -2302.3, '2026-12-11 15:00');
+            (1, 1, 'fifo', '000657', 'cn', 'CNY', 1000, 36.5, 36500.0, 36.07, 36070.0, -430.0, '2026-12-11 16:00'),
+            (2, 1, 'avg',  '000657', 'cn', 'CNY', 1000, 35.0, 35000.0, 36.07, 36070.0, 1070.0, '2026-12-11 15:00');
         -- 模拟账户与已删账户（id=99 不存在）残留行不得计入真实
         INSERT INTO portfolio_positions VALUES
             (3, 2, 'avg', '000530', 'cn', 'CNY', 1000, 10.0, 10000.0, 11.0, 11000.0, 1000.0, '2026-12-11 16:00'),
             (4, 99, 'avg', '000678', 'cn', 'CNY', 2000, 5.0, 10000.0, 6.0, 12000.0, 2000.0, '2026-12-11 16:00'),
             (5, 3, 'avg', '600467', 'cn', 'CNY', 500, 8.0, 4000.0, 9.0, 4500.0, 500.0, '2026-12-11 16:00');
         INSERT INTO portfolio_daily_snapshots VALUES
-            (1, 1, '2026-12-11', 'fifo', 27397.96, 355634.96),
-            (2, 1, '2026-12-11', 'avg', 27397.96, 355634.96),
+            (1, 1, '2026-12-11', 'fifo', 10000.0, 46070.0),
+            (2, 1, '2026-12-11', 'avg', 10000.0, 46070.0),
             (3, 2, '2026-12-11', 'avg', 50000.0, 61000.0);
         INSERT INTO analysis_history VALUES (1, '000657', '中钨高新', '2026-12-11 16:00');
         """
@@ -50,18 +50,18 @@ def test_overview_real_only_no_double_count(fork3_db):
     _seed_portfolio(fork3_db)
     from src.fork3.holdings import holdings_overview_with_reason, list_accounts, upsert_plan
 
-    upsert_plan("000657", 6000, 3100, [
+    upsert_plan("000657", 600, 400, [
         {"label": "正T卖出", "price": 36.6, "action": "卖出", "shares": 1000},
     ])
     info = holdings_overview_with_reason()
     assert [h["code"] for h in info["holdings"]] == ["000657"]
     holding = info["holdings"][0]
     assert holding["name"] == "中钨高新"
-    assert holding["shares"] == 9100  # 不是 18200
-    assert holding["cost_price"] == pytest.approx(36.323, abs=0.001)  # avg 摊薄优先
-    assert holding["market_value"] == pytest.approx(328237.0)
-    assert info["totals"]["cash"] == pytest.approx(27397.96)
-    assert info["totals"]["equity"] == pytest.approx(355634.96)
+    assert holding["shares"] == 1000  # 不是 2000
+    assert holding["cost_price"] == pytest.approx(35.0, abs=0.001)  # avg 摊薄优先
+    assert holding["market_value"] == pytest.approx(36070.0)
+    assert info["totals"]["cash"] == pytest.approx(10000.0)
+    assert info["totals"]["equity"] == pytest.approx(46070.0)
     assert holding["nearest_trigger"]["label"] == "正T卖出"
     assert holding["nearest_trigger"]["distance"] == pytest.approx(0.53, abs=0.001)
     # kind 迁移：模拟账户标 sim，真实/停用默认 real
@@ -90,7 +90,7 @@ def test_account_kind_api_override(fork3_db):
 def test_trigger_round_trip_and_validation():
     from src.fork3.holdings import get_plan, normalize_triggers, upsert_plan
 
-    plan = upsert_plan("000657", 6000, 3100, [
+    plan = upsert_plan("000657", 600, 400, [
         {"label": "正T卖出", "price": 36.6, "action": "卖出老股", "shares": 1000},
         {"label": "反T卖区", "price_low": 37.99, "price_high": 39.23,
          "action": "卖出", "shares": 1000},
@@ -250,3 +250,171 @@ def test_alert_rule_channels_merge():
     assert AlertService._merge_channels(None, None) is None
     with pytest.raises(AlertServiceError, match="未知通知渠道"):
         AlertService._merge_channels(None, ["sms"])
+
+
+def _all_enabled_settings():
+    return {c: {"enabled": True, "configured": True}
+            for c in ("bark", "email", "pushplus")}
+
+
+def test_dispatch_alert_channels_sends_each_channel():
+    from src.fork3.notify_channels import dispatch_alert_channels
+
+    sent = []
+    results = dispatch_alert_channels(
+        ["bark", "email", "pushplus", "bark"], "标题", "正文",
+        sender=lambda ch, t, b: sent.append((ch, t, b)) or True,
+        settings=_all_enabled_settings())
+    assert [s[0] for s in sent] == ["bark", "email", "pushplus"]  # 去重
+    assert all(r["success"] and not r["skipped"] for r in results)
+    # 无 channels -> None，调用方走原有默认行为
+    assert dispatch_alert_channels(None, "t", "b") is None
+    assert dispatch_alert_channels([], "t", "b") is None
+
+
+def test_dispatch_alert_channels_skips_unconfigured_and_disabled(caplog):
+    from src.fork3.notify_channels import dispatch_alert_channels
+
+    settings = _all_enabled_settings()
+    settings["email"] = {"enabled": True, "configured": False}
+    settings["pushplus"] = {"enabled": False, "configured": True}
+    sent = []
+    with caplog.at_level("INFO", logger="src.fork3.notify_channels"):
+        results = dispatch_alert_channels(
+            ["bark", "email", "pushplus", "sms"], "标题", "正文",
+            sender=lambda ch, t, b: sent.append(ch) or True, settings=settings)
+    assert sent == ["bark"]
+    by_channel = {r["channel"]: r for r in results}
+    assert by_channel["email"]["skipped"] is True
+    assert by_channel["email"]["error_code"] == "channel_not_configured"
+    assert "尚未配置" in by_channel["email"]["diagnostics"]
+    assert by_channel["pushplus"]["error_code"] == "channel_disabled"
+    assert "未启用" in by_channel["pushplus"]["diagnostics"]
+    assert by_channel["sms"]["error_code"] == "unknown_channel"
+    assert "skipping" in caplog.text
+
+
+def test_dispatch_alert_channels_failure_isolation():
+    from src.fork3.notify_channels import dispatch_alert_channels
+
+    def sender(channel, title, body):
+        if channel == "bark":
+            raise RuntimeError("网络不通")
+        if channel == "email":
+            return False
+        return True
+
+    results = dispatch_alert_channels(
+        ["bark", "email", "pushplus"], "标题", "正文",
+        sender=sender, settings=_all_enabled_settings())
+    assert [r["success"] for r in results] == [False, False, True]
+    assert results[0]["error_code"] == "send_failed"
+    assert "发送失败" in results[0]["diagnostics"]
+
+
+def test_alert_worker_dispatches_by_rule_channels(monkeypatch):
+    from types import SimpleNamespace
+
+    import src.fork3.notify_channels as notify_channels
+    from src.services.alert_worker import AlertWorker, RuntimeAlertRule
+
+    sent = []
+    monkeypatch.setattr(
+        notify_channels, "_send_one_channel",
+        lambda ch, t, b: sent.append((ch, t, b)) or ch != "email")
+    monkeypatch.setattr(notify_channels, "get_notify_channels",
+                        _all_enabled_settings)
+
+    class _Notifier:
+        def send_with_results(self, text, route_type=None):
+            raise AssertionError("指定 channels 时不应走默认发送")
+
+    worker = AlertWorker(notifier=_Notifier(),
+                         service=SimpleNamespace())
+    rule = RuntimeAlertRule(
+        key="k1", rule=SimpleNamespace(description="跌破触发价", stock_code="000657"),
+        source="db", display_target="000657", channels=["bark", "email"])
+    dispatch = worker._send_notification(
+        rule, {"reason": "中钨高新跌破 36.6 元",
+               "diagnostics": {"analysis_visibility": {}}})
+    assert [s[0] for s in sent] == ["bark", "email"]
+    assert dispatch.success is True and dispatch.status == "sent"
+    assert [(r.channel, r.success) for r in dispatch.channel_results] == [
+        ("bark", True), ("email", False)]
+
+
+def test_alert_worker_without_channels_keeps_default(monkeypatch):
+    from types import SimpleNamespace
+
+    from src.notification import NotificationDispatchResult
+    from src.services.alert_worker import AlertWorker, RuntimeAlertRule
+
+    calls = []
+
+    class _Notifier:
+        def send_with_results(self, text, route_type=None):
+            calls.append((text, route_type))
+            return NotificationDispatchResult(
+                dispatched=True, success=True, status="sent")
+
+    worker = AlertWorker(notifier=_Notifier(), service=SimpleNamespace())
+    for channels in (None, []):
+        rule = RuntimeAlertRule(
+            key="k1", rule=SimpleNamespace(description="d", stock_code="000657"),
+            source="db", display_target="000657", channels=channels)
+        dispatch = worker._send_notification(
+            rule, {"reason": "触发", "diagnostics": {"analysis_visibility": {}}})
+        assert dispatch.success is True
+    assert [c[1] for c in calls] == ["alert", "alert"]
+
+
+def test_methods_merge_signals_candidates_and_empty_reasons():
+    """选股页方法卡候选：method_signals 喂入的候选要合并进来，空时给大白话原因。"""
+    from datetime import datetime, timedelta, timezone
+
+    from src.fork3.feed_store import put_feed_items
+    from src.fork3.methods import list_methods
+
+    today = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
+
+    # 1) 从未喂入信号：fetched_at 每次都有，空因 = 等待 Muse 喂入
+    first = list_methods()
+    assert first["fetched_at"]
+    assert first["signals"]["empty_reason_code"] == "no_signals"
+    assert "Muse" in first["signals"]["empty_reason"]
+    assert all(m["candidates"] == [] and m["empty_reason"] for m in first["methods"])
+
+    # 2) 今日信号：门关 + 无候选 -> gate_closed
+    put_feed_items([{"type": "method_signals", "date": today, "payload": {
+        "gate": {"index_name": "沪深300", "close": 3900, "ma60": 4016.95,
+                 "gate_open": False},
+        "candidates": [], "b4b5": {}}}])
+    closed = list_methods()
+    assert closed["signals"]["gate_open"] is False
+    assert closed["signals"]["empty_reason_code"] == "gate_closed"
+    assert "趋势门关" in closed["signals"]["empty_reason"]
+
+    # 3) 今日信号：门开 + M26 有候选 -> 合并进 M26 卡片，其余方法说明没触发
+    put_feed_items([{"type": "method_signals", "date": today, "payload": {
+        "gate": {"index_name": "沪深300", "close": 4100, "ma60": 4016.95,
+                 "gate_open": True},
+        "candidates": [{"method": "M26", "code": "000657", "name": "中钨高新",
+                        "note": "评分靠前"}],
+        "b4b5": {}}}])
+    merged = list_methods()
+    by_name = {m["name"]: m for m in merged["methods"]}
+    assert by_name["M26"]["candidates"][0]["code"] == "000657"
+    assert by_name["M26"]["candidates_source"] == "method_signals"
+    assert by_name["M26"]["candidates_date"] == today
+    assert by_name["M26"]["empty_reason"] == ""
+    assert "没有候选" in by_name["B4"]["empty_reason"]
+    assert merged["signals"]["candidate_count"] == 1
+    assert merged["signals"]["empty_reason"] == ""
+
+    # 4) 方法自身 feed 候选优先于 signals 候选
+    put_feed_items([{"type": "method", "payload": {
+        "name": "M26",
+        "candidates": [{"code": "000831", "name": "中国稀土"}]}}])
+    own = {m["name"]: m for m in list_methods()["methods"]}["M26"]
+    assert own["candidates"][0]["code"] == "000831"
+    assert own["candidates_source"] == "method_feed"

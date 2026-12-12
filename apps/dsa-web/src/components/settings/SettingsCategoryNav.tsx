@@ -34,7 +34,7 @@ export const SettingsCategoryNav: React.FC<SettingsCategoryNavProps> = ({
 
   return (
     <nav
-      className="h-full rounded-lg border settings-border bg-card/90 p-2 shadow-soft-card backdrop-blur-sm"
+      className="h-full rounded-lg border settings-border bg-card/95 p-2 shadow-soft-card backdrop-blur-sm"
       aria-label={t('settings.categoryNavTitle')}
     >
       <div className="hidden px-2 pb-3 pt-2 lg:block">
@@ -42,7 +42,7 @@ export const SettingsCategoryNav: React.FC<SettingsCategoryNavProps> = ({
         <p className="mt-1 text-xs leading-relaxed text-muted-text">{t('settings.categoryNavDescription')}</p>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-1 lg:block lg:space-y-1.5 lg:overflow-visible lg:pb-0">
+      <div className="flex snap-x gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:block lg:space-y-1.5 lg:overflow-visible lg:pb-0">
         {categories.map((category) => {
           const isActive = category.category === activeCategory;
           const count = (itemsByCategory[category.category] || []).length;
@@ -55,7 +55,7 @@ export const SettingsCategoryNav: React.FC<SettingsCategoryNavProps> = ({
               key={category.category}
               type="button"
               className={cn(
-                'flex min-w-[9rem] items-center gap-2 rounded-md border px-3 py-2.5 text-left transition-[background-color,border-color,box-shadow] duration-200 lg:min-w-0 lg:w-full lg:items-start lg:gap-3 lg:px-3 lg:py-3',
+                'flex min-h-11 min-w-[8.5rem] shrink-0 snap-start items-center gap-2 rounded-md border px-3 py-2.5 text-left transition-[background-color,border-color,box-shadow] duration-200 lg:min-w-0 lg:w-full lg:items-start lg:gap-3 lg:px-3 lg:py-3',
                 isActive
                   ? 'settings-nav-item-active'
                   : 'border-transparent bg-transparent hover:border-[var(--settings-border)] hover:bg-[var(--settings-surface-hover)]',
@@ -68,11 +68,11 @@ export const SettingsCategoryNav: React.FC<SettingsCategoryNavProps> = ({
                 aria-hidden="true"
               />
               <span className="min-w-0 flex-1">
-                <span className={cn('block truncate text-sm font-medium', isActive ? 'text-foreground' : 'text-secondary-text')}>
+                <span className={cn('block whitespace-nowrap text-sm font-medium lg:whitespace-normal lg:break-words', isActive ? 'text-foreground' : 'text-secondary-text')}>
                   {title}
                 </span>
                 {description ? (
-                  <span className={cn('mt-1 hidden text-xs leading-5 lg:line-clamp-2', isActive ? 'text-secondary-text' : 'text-muted-text')}>
+                  <span className={cn('mt-1 hidden break-words text-xs leading-5 lg:block', isActive ? 'text-secondary-text' : 'text-muted-text')}>
                     {description}
                   </span>
                 ) : null}

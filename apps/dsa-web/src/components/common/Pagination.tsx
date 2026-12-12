@@ -73,7 +73,7 @@ export const Pagination: React.FC<PaginationProps> = ({
   };
 
   return (
-    <div className={cn('flex items-center justify-center gap-2', className)}>
+    <div className={cn('flex flex-wrap items-center justify-center gap-1.5 sm:gap-2', className)}>
       {/* Previous page */}
       <PageButton
         page="prev"

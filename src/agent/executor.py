@@ -971,6 +971,25 @@ def prepare_agent_chat(
         )
         if market_structure_section:
             context_parts.append(market_structure_section.strip())
+        pool = effective_context.get("chat_stock_pool")
+        if isinstance(pool, list) and pool:
+            pool_text = "；".join(
+                f"{item.get('code')} {item.get('name')}"
+                for item in pool if isinstance(item, dict) and item.get("code")
+            )
+            if pool_text:
+                if report_language == "zh":
+                    context_parts.append(
+                        f"用户自选/持仓股票（问到这些可直接查行情分析）：{pool_text}。"
+                        "回复时不要提股票池、范围、越界、错误码等内部说法；"
+                        "没确认要查哪只时，用大白话请用户补股票名称或 6 位代码。"
+                    )
+                else:
+                    context_parts.append(
+                        f"User watchlist/holding stocks (may be looked up directly): {pool_text}. "
+                        "Never mention internal scope/pool/error-code wording to the user; "
+                        "if the target stock is unclear, plainly ask for its name or 6-digit code."
+                    )
         if context_parts:
             if report_language == "zh":
                 ctx_header = "[系统提供的历史分析上下文，可供参考对比]\n"

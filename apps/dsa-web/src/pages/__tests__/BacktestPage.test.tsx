@@ -409,7 +409,7 @@ describe('BacktestPage', () => {
 
     expect(screen.getByText('实际表现')).toBeInTheDocument();
     expect(screen.getByText('准确性')).toBeInTheDocument();
-    expect(screen.getByText('1 日验证模式会用下一个交易日收盘表现校验 AI 预测。')).toBeInTheDocument();
+    expect(screen.getByText(/1 日验证模式会用下一个交易日收盘表现校验 AI 预测/)).toBeInTheDocument();
   });
 
   it('ignores stale filter responses when a newer request settles first', async () => {
@@ -1157,6 +1157,8 @@ describe('BacktestPage', () => {
 
     render(<BacktestPage />);
 
+    fireEvent.click(await screen.findByText(/专业指标（量化风险/));
+    fireEvent.click(await screen.findByText(/原始逐条明细（/));
     expect(await screen.findByText('量化风险绩效与模拟净值')).toBeInTheDocument();
     expect(screen.getByText('+12.60%')).toBeInTheDocument();
     expect(screen.getByText('3.10')).toBeInTheDocument();
@@ -1209,6 +1211,8 @@ describe('BacktestPage', () => {
 
     renderEnglishPage();
 
+    fireEvent.click(await screen.findByText(/专业指标（量化风险/));
+    fireEvent.click(await screen.findByText(/原始逐条明细（/));
     expect(await screen.findByText('Quant Risk Telemetry & Equity Curve')).toBeInTheDocument();
     expect(screen.getByLabelText('Chronological Simulated Equity Curve')).toBeInTheDocument();
     fireEvent.click(await screen.findByLabelText('Expand trade replay details'));
@@ -1258,6 +1262,7 @@ describe('BacktestPage', () => {
 
     render(<BacktestPage />);
 
+    fireEvent.click(await screen.findByText(/原始逐条明细（/));
     const expandButton = await screen.findByLabelText('展开回测交易回放详情');
     fireEvent.click(expandButton);
     expect(await screen.findByText('单笔回测执行与波动回放')).toBeInTheDocument();
@@ -1324,6 +1329,7 @@ describe('BacktestPage', () => {
 
     render(<BacktestPage />);
 
+    fireEvent.click(await screen.findByText(/原始逐条明细（/));
     expect(await screen.findByText('600519')).toBeInTheDocument();
     // P&L summary counts based on simulatedReturnPct: 0 wins, 1 loss (600519), 1 neutral (000001)
     expect(screen.getByText('(0/1/1)')).toBeInTheDocument();
@@ -1344,5 +1350,40 @@ describe('BacktestPage', () => {
 
     expect(await screen.findByText('100.00 → --')).toBeInTheDocument();
     expect(screen.queryByText('100.00 → 110.00')).not.toBeInTheDocument();
+  });
+
+  it('explains scope in plain language, warns on too-few samples, dedupes repeats and shows group summaries', async () => {
+    mockGetOverallPerformance.mockResolvedValueOnce({
+      ...basePerformance,
+      totalEvaluations: 3,
+      completedCount: 2,
+      longCount: 0,
+      avgSimulatedReturnPct: 0,
+      diagnostics: {
+        sample: { rawCount: 3, dedupedCount: 2, duplicateCount: 1, dateFrom: '2026-11-27', dateTo: '2026-11-27', dayCount: 1 },
+      },
+    });
+    mockGetResults.mockResolvedValueOnce({
+      total: 3,
+      page: 1,
+      limit: 20,
+      items: [
+        { ...baseResultItem, analysisHistoryId: 11, analysisDate: '2026-11-27' },
+        { ...baseResultItem, analysisHistoryId: 12, analysisDate: '2026-11-27' },
+        { ...baseResultItem, analysisHistoryId: 13, code: '000001', stockName: '平安银行', analysisDate: '2026-11-27', directionCorrect: false, outcome: 'loss', actualReturnPct: -3 },
+      ],
+    });
+    render(<BacktestPage />);
+    expect(await screen.findByText(/样本太少，不能下结论/)).toBeInTheDocument();
+    expect(screen.getByText(/不算 T\+1/)).toBeInTheDocument();
+    expect(screen.getByText(/和 Muse 回测不一样/)).toBeInTheDocument();
+    expect(screen.getByText(/判断日期/)).toBeInTheDocument();
+    expect(screen.getAllByText(/2026-11-27/).length).toBeGreaterThan(0);
+    expect(screen.getByText('按股票汇总（本页已检验样本）')).toBeInTheDocument();
+    expect(screen.getByText(/同日重复 1 条已合并/)).toBeInTheDocument();
+    expect(screen.getAllByText(/全是观望，未模拟买入/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/样本太少，上面三个数不可靠/)).toBeInTheDocument();
+    // Raw rows are folded by default.
+    expect(screen.getByText(/原始逐条明细（2 条，点开展开）/)).toBeInTheDocument();
   });
 });

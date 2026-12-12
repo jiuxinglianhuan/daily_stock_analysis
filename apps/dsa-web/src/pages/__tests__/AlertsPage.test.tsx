@@ -35,6 +35,12 @@ vi.mock('../../api/alerts', () => ({
   },
 }));
 
+vi.mock('../../hooks/useStockIndex', () => ({
+  useStockIndex: () => ({
+    index: [], loading: false, error: null, fallback: false, loaded: true,
+  }),
+}));
+
 vi.mock('../../api/portfolio', () => ({
   portfolioApi: {
     getAccounts: vi.fn().mockResolvedValue({ accounts: [] }),
@@ -1266,5 +1272,17 @@ describe('AlertsPage', () => {
     expect(await screen.findByText('规则「放量规则一」测试数据降级')).toBeInTheDocument();
     expect(screen.getByText('No daily volume data available')).toBeInTheDocument();
     expect(screen.getByText(/rule2 triggered cleanly/)).toBeInTheDocument();
+  });
+
+  it('cancel closes the create form and it can be reopened', async () => {
+    render(<AlertsPage />);
+    expect(await screen.findByText('茅台价格突破')).toBeInTheDocument();
+    expect(screen.getByLabelText('标的代码')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(screen.queryByLabelText('标的代码')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '新建告警规则' }));
+    expect(screen.getByLabelText('标的代码')).toBeInTheDocument();
   });
 });

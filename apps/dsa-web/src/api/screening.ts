@@ -269,6 +269,7 @@ export type ScreeningScreenResponse = {
   resultVariantApplied?: boolean;
   resultVariantPoolSize?: number;
   resultVariantRotatedSlots?: number;
+  historySaved?: boolean;
 };
 
 export type ScreeningScreenAccepted = {

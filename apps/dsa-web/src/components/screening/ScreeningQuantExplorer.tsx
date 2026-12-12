@@ -146,6 +146,8 @@ export const ScreeningResultsToolbar: React.FC<{
   onSortKeyChange: (val: CandidateSortKey) => void;
   onExportCsv: () => void;
   canExport: boolean;
+  /** 各风险档候选数；给了就显示计数，零计数置灰不隐藏。 */
+  riskCounts?: Partial<Record<CandidateRiskFilter, number>>;
 }> = ({
   language,
   query,
@@ -156,6 +158,7 @@ export const ScreeningResultsToolbar: React.FC<{
   onSortKeyChange,
   onExportCsv,
   canExport,
+  riskCounts,
 }) => {
   const qcopy = SCREENING_QUANT_TEXT[language];
   return (
@@ -181,21 +184,29 @@ export const ScreeningResultsToolbar: React.FC<{
               ['medium', qcopy.riskMedium],
               ['high', qcopy.riskHigh],
             ] as const
-          ).map(([key, label]) => (
+          ).map(([key, label]) => {
+            const count = riskCounts?.[key];
+            const isZero = count === 0;
+            return (
             <button
               key={key}
               type="button"
+              disabled={isZero}
+              title={isZero ? '这一档暂时没有候选' : undefined}
               aria-pressed={riskFilter === key}
               onClick={() => onRiskFilterChange(key)}
-              className={`rounded-lg border px-2.5 py-1 text-xs transition-colors ${
-                riskFilter === key
-                  ? 'border-cyan/60 bg-cyan/15 font-semibold text-cyan'
-                  : 'border-border bg-card text-secondary-text hover:text-foreground'
+              className={`min-h-9 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
+                isZero
+                  ? 'cursor-not-allowed border-border/50 bg-transparent text-muted-text opacity-50'
+                  : riskFilter === key
+                    ? 'border-cyan/60 bg-cyan/15 font-semibold text-cyan'
+                    : 'border-border bg-card text-secondary-text hover:text-foreground'
               }`}
             >
-              {label}
+              {label}{count != null ? `（${count}）` : ''}
             </button>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -326,7 +337,8 @@ export const CandidateComparisonMatrix: React.FC<{
         </button>
       </div>
 
-      <div className="overflow-x-auto">
+      <p className="table-scroll-hint">表格可左右滑动查看 →</p>
+      <div className="table-scroll">
         <table className="w-full min-w-[560px] border-collapse text-xs">
           <thead>
             <tr className="border-b border-border/80 text-left text-secondary-text">

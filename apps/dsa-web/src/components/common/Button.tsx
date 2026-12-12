@@ -12,8 +12,8 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const BUTTON_SIZE_STYLES = {
-  xsm: 'h-6 rounded-lg px-2 text-sm',
-  sm: 'h-9 rounded-lg px-3 text-sm',
+  xsm: 'min-h-8 rounded-lg px-2.5 text-sm',
+  sm: 'min-h-10 rounded-lg px-3 text-sm',
   md: 'h-10 rounded-xl px-4 text-sm',
   lg: 'h-11 rounded-xl px-5 text-sm',
   xl: 'h-12 rounded-xl px-6 text-sm',

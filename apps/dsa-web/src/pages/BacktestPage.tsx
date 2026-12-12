@@ -26,6 +26,14 @@ import type {
 } from '../types/backtest';
 import { buildDecisionActionLabelMap, getDecisionActionLabel } from '../utils/decisionAction';
 import { getMarketPhaseSummaryLabel } from '../utils/marketPhase';
+import {
+  dedupeBacktestRows,
+  resolveSampleInfo,
+  summarizeByAdvice,
+  summarizeByStock,
+  type GroupSummary,
+  type SampleInfo,
+} from './backtestSummary';
 
 const BACKTEST_INPUT_CLASS =
   'input-surface input-focus-glow h-11 w-full rounded-xl border bg-transparent px-4 text-sm transition-all focus:outline-none disabled:cursor-not-allowed disabled:opacity-60';
@@ -203,7 +211,14 @@ function phaseBreakdownText(metrics: PerformanceMetrics, language: UiLanguage): 
 
 // ============ Performance Card ============
 
-const PerformanceCard: React.FC<{ metrics: PerformanceMetrics; title: string; language: UiLanguage }> = ({ metrics, title, language }) => {
+function fmtAvgReturn(value: number | null | undefined, longCount?: number): string {
+  if (value == null || !Number.isFinite(value)) return '暂无数据';
+  if (value === 0 && longCount === 0) return '0.0%（全是观望，未模拟买入）';
+  if (Math.abs(value) < 0.05) return `约 0%（实际 ${value.toFixed(2)}%，涨跌抵消）`;
+  return pct(value);
+}
+
+const PerformanceCard: React.FC<{ metrics: PerformanceMetrics; title: string; language: UiLanguage; sampleTooFew?: boolean }> = ({ metrics, title, language, sampleTooFew }) => {
   const text = BACKTEST_TEXT[language];
   const phaseText = phaseBreakdownText(metrics, language);
   return (
@@ -211,9 +226,12 @@ const PerformanceCard: React.FC<{ metrics: PerformanceMetrics; title: string; la
       <div className="mb-3">
         <span className="label-uppercase">{title}</span>
       </div>
-      <MetricRow label={text.directionAccuracy} value={pct(metrics.directionAccuracyPct)} accent hint="AI 说涨就涨、说跌就跌的比例，越高说明方向判断越准。" />
-      <MetricRow label={text.winRate} value={pct(metrics.winRatePct)} accent hint="照着 AI 判断模拟买卖，最后赚钱的次数占比。" />
-      <MetricRow label="平均收益" value={pct(metrics.avgSimulatedReturnPct)} hint="每次照着判断模拟买卖，平均赚（或亏）多少。" />
+      <MetricRow label={text.directionAccuracy} value={pct(metrics.directionAccuracyPct)} accent />
+      <MetricRow label={text.winRate} value={pct(metrics.winRatePct)} accent />
+      <MetricRow label="平均收益（纸面）" value={fmtAvgReturn(metrics.avgSimulatedReturnPct, metrics.longCount)} />
+      {sampleTooFew ? (
+        <p className="pb-1 text-[11px] leading-4 text-warning">样本太少，上面三个数不可靠，不能下结论（见顶部说明）。</p>
+      ) : null}
       <div className="backtest-metric-footer">
         <span className="text-xs text-muted-text">一共检验了多少次判断</span>
         <span className="text-xs text-secondary-text font-mono">
@@ -230,8 +248,8 @@ const PerformanceCard: React.FC<{ metrics: PerformanceMetrics; title: string; la
           展开详情：止损止盈等专业指标（平时不用看）
         </summary>
         <div className="mt-2">
-          <MetricRow label={text.avgSimulatedReturn} value={pct(metrics.avgSimulatedReturnPct)} />
-          <MetricRow label={text.avgStockReturn} value={pct(metrics.avgStockReturnPct)} hint="不照判断、光看股票本身平均涨了多少，用来对照。" />
+          <MetricRow label={text.avgSimulatedReturn} value={fmtAvgReturn(metrics.avgSimulatedReturnPct, metrics.longCount)} />
+          <MetricRow label={text.avgStockReturn} value={fmtAvgReturn(metrics.avgStockReturnPct)} hint="不照判断、光看股票本身平均涨了多少，用来对照。" />
           <MetricRow label={text.stopLossTriggerRate} value={pct(metrics.stopLossTriggerRate)} hint="跌到止损价被迫卖出的比例。" />
           <MetricRow label={text.takeProfitTriggerRate} value={pct(metrics.takeProfitTriggerRate)} hint="涨到止盈价卖出的比例。" />
           <MetricRow label={text.avgDaysToFirstHit} value={metrics.avgDaysToFirstHit != null ? metrics.avgDaysToFirstHit.toFixed(1) : '--'} hint="平均等几天才碰到止损或止盈价。" />
@@ -245,6 +263,90 @@ const PerformanceCard: React.FC<{ metrics: PerformanceMetrics; title: string; la
     </Card>
   );
 };
+
+// ============ Plain-language explanation (the single place that explains backtest) ============
+
+const BacktestExplainer: React.FC<{
+  sample: SampleInfo & { fromBackend: boolean };
+  windowDays?: number;
+  isNextDayValidation: boolean;
+}> = ({ sample, windowDays, isNextDayValidation }) => {
+  const dateRange = sample.dateFrom
+    ? sample.dateFrom === sample.dateTo
+      ? sample.dateFrom
+      : `${sample.dateFrom} ~ ${sample.dateTo}`
+    : '暂无';
+  return (
+    <div className="mx-3 mt-3 rounded-2xl border border-cyan/30 bg-cyan/10 px-4 py-3 text-sm leading-6 text-foreground sm:mx-4">
+      <p className="font-semibold">回测说明（先看这里，别只看胜率）</p>
+      <ul className="mt-1 list-disc space-y-1 pl-5 text-secondary-text">
+        <li>
+          <span className="font-medium text-foreground">测什么：</span>
+          DSA 过去对某只股票的判断，事后看方向对不对（说涨后来涨没涨、说跌后来跌没跌）。
+          样本来自历史分析记录，要等判断满 14 天、且后面行情够一个评估窗口
+          {windowDays ? `（当前 ${windowDays} 个交易日）` : ''}才检验，所以新判断不会马上出现，样本攒得慢。
+          {isNextDayValidation ? '1 日验证模式会用下一个交易日收盘表现校验 AI 预测。' : ''}
+        </li>
+        <li>
+          <span className="font-medium text-foreground">不测什么：</span>
+          不测真实买卖能赚多少。不算 T+1（当天买不能当天卖）、涨停买不进 / 跌停卖不出、手续费和滑点，
+          也不管仓位大小。页面上的「模拟收益」只是纸面数字。
+        </li>
+        <li>
+          <span className="font-medium text-foreground">胜率怎么算：</span>
+          窗口内涨跌大致在 ±2% 以内算「中性（没方向）」，中性不进方向准确率和胜率的分母；
+          胜率 = 赢的次数 ÷（赢 + 输）。所以中性很多时胜率会显得好看，必须连样本数一起看。
+        </li>
+        <li>
+          <span className="font-medium text-foreground">和 Muse 回测不一样：</span>
+          Muse 的回测按真实交易规则算（T+1、涨停买不进、手续费都算），这里只看方向，
+          口径不同、数字不能直接比，仅作参考。选股方法好不好，看模拟盘「账户总览」赚亏了多少元。
+        </li>
+        <li>
+          <span className="font-medium text-foreground">现在有多少样本：</span>
+          已检验 {sample.completedCount} 条（共 {sample.totalCount} 条记录），
+          判断日期 {dateRange}
+          {sample.dayCount != null ? `，共 ${sample.dayCount} 天` : ''}
+          {sample.duplicateCount ? `；同股同日同判断的重复样本已合并 ${sample.duplicateCount} 条` : ''}
+          {sample.fromBackend ? '。' : '（日期为本页范围；旧汇总没带全量日期，重新运行一次回测后会更新）。'}
+        </li>
+      </ul>
+      {sample.tooFew ? (
+        <p className="mt-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 font-medium text-foreground" role="alert">
+          ⚠ 样本太少，不能下结论：目前只有 {sample.completedCount} 条已检验样本
+          {sample.dayCount != null && sample.dayCount <= 1 ? '、且只有 1 天的判断' : ''}
+          （少于 20 条或只有 1 天都算太少）。下面的准确率和胜率看看就行，别据此判断 DSA 准不准，
+          等样本攒多、覆盖多天再看。
+        </p>
+      ) : null}
+    </div>
+  );
+};
+
+const GroupSummaryCards: React.FC<{ title: string; groups: GroupSummary[] }> = ({ title, groups }) => (
+  <div className="rounded-2xl border border-white/10 bg-surface-elevated/35 px-3 py-2">
+    <p className="text-xs font-medium text-secondary-text">{title}</p>
+    {groups.length === 0 ? (
+      <p className="py-2 text-xs text-muted-text">本页暂无已检验样本。</p>
+    ) : (
+      <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {groups.map((g) => (
+          <div key={g.key} className="rounded-xl border border-white/10 bg-card/50 p-3">
+            <p className="truncate text-sm font-medium text-foreground">
+              {g.sublabel ? `${g.label}（${g.sublabel}）` : `${g.label} · ${g.sampleCount} 条`}
+            </p>
+            <p className="mt-1 text-xs leading-5 text-secondary-text">
+              样本 {g.sampleCount} 条 · 方向命中 {g.directionHits}/{g.directionJudged}
+              {g.directionHitRatePct != null ? `（${g.directionHitRatePct.toFixed(1)}%）` : '（无明确方向结论）'}
+              <br />
+              赢 {g.winCount} · 输 {g.lossCount} · 中性 {g.neutralCount} · 平均涨跌 {g.avgStockReturnPct == null ? '暂无数据' : fmtSignedPct(g.avgStockReturnPct)}
+            </p>
+          </div>
+        ))}
+      </div>
+    )}
+  </div>
+);
 
 // ============ Run Summary ============
 
@@ -328,21 +430,39 @@ const BacktestPage: React.FC = () => {
   const isNextDayValidation = effectiveWindowDays === 1;
   const showNextDayActualColumns = isNextDayValidation;
 
+  // 同股同日同判断的重复样本在展示层合并（与后端汇总口径一致）。
+  const deduped = useMemo(() => dedupeBacktestRows(results), [results]);
+  const dedupedRows = useMemo(() => deduped.rows.map((d) => d.row), [deduped]);
+  const mergedById = useMemo(
+    () => new Map(deduped.rows.map((d) => [d.row.analysisHistoryId, d.mergedDuplicates])),
+    [deduped],
+  );
+  const completedPageRows = useMemo(
+    () => dedupedRows.filter((row) => row.evalStatus === 'completed'),
+    [dedupedRows],
+  );
+  const byStock = useMemo(() => summarizeByStock(completedPageRows), [completedPageRows]);
+  const byAdvice = useMemo(() => summarizeByAdvice(completedPageRows), [completedPageRows]);
+  const sampleInfo = useMemo(
+    () => resolveSampleInfo(overallPerf, dedupedRows, totalResults),
+    [overallPerf, dedupedRows, totalResults],
+  );
+
   const outcomeCounts = useMemo(() => {
-    const counts = { all: results.length, win: 0, loss: 0, neutral: 0 };
-    for (const row of results) {
+    const counts = { all: dedupedRows.length, win: 0, loss: 0, neutral: 0 };
+    for (const row of dedupedRows) {
       const bucket = classifySimulatedPnl(row);
       if (bucket === 'win') counts.win += 1;
       else if (bucket === 'loss') counts.loss += 1;
       else if (bucket === 'neutral') counts.neutral += 1;
     }
     return counts;
-  }, [results]);
+  }, [dedupedRows]);
 
   const filteredSortedResults = useMemo(() => {
     const filtered = outcomeFilter === 'all'
-      ? results
-      : results.filter((row) => classifySimulatedPnl(row) === outcomeFilter);
+      ? dedupedRows
+      : dedupedRows.filter((row) => classifySimulatedPnl(row) === outcomeFilter);
     if (sortBy === 'default') return filtered;
     const copy = [...filtered];
     copy.sort((a, b) => {
@@ -355,7 +475,7 @@ const BacktestPage: React.FC = () => {
       return (b.actualReturnPct ?? Number.NEGATIVE_INFINITY) - (a.actualReturnPct ?? Number.NEGATIVE_INFINITY);
     });
     return copy;
-  }, [results, outcomeFilter, sortBy]);
+  }, [dedupedRows, outcomeFilter, sortBy]);
 
   const toggleRowExpand = (historyId: number) => {
     setExpandedIds((prev) => ({ ...prev, [historyId]: !prev[historyId] }));
@@ -638,11 +758,7 @@ const BacktestPage: React.FC = () => {
 
   return (
     <div className="min-h-full flex flex-col rounded-[1.5rem] bg-transparent">
-      <div className="mx-3 mt-3 rounded-2xl border border-cyan/30 bg-cyan/10 px-4 py-3 text-sm leading-6 text-foreground sm:mx-4">
-        <span className="font-semibold">先说清楚这一页是干什么的：</span>
-        这是检验 AI 每天判断方向准不准的，不是我们的选股方法回测；选股方法在选股页方法库。
-        下面先看三个数就够了——方向准确率、胜率、平均收益，专业指标都收在「展开详情」里。
-      </div>
+      <BacktestExplainer sample={sampleInfo} windowDays={effectiveWindowDays} isNextDayValidation={isNextDayValidation} />
       {/* Header */}
       <header className="flex-shrink-0 border-b border-white/5 px-3 py-3 sm:px-4">
         <div className="flex max-w-5xl flex-wrap items-center gap-2">
@@ -764,11 +880,6 @@ const BacktestPage: React.FC = () => {
         {runError && (
           <ApiErrorAlert error={runError} className="mt-2 max-w-4xl" />
         )}
-        <p className="mt-2 text-xs text-muted-text">
-          {isNextDayValidation
-            ? text.oneDayModeDescription
-            : text.windowModeDescription}
-        </p>
       </header>
 
       {/* Main content */}
@@ -780,7 +891,7 @@ const BacktestPage: React.FC = () => {
               <div className="backtest-spinner sm" />
             </div>
           ) : overallPerf ? (
-            <PerformanceCard metrics={overallPerf} title={text.overallPerformance} language={language} />
+            <PerformanceCard metrics={overallPerf} title={text.overallPerformance} language={language} sampleTooFew={sampleInfo.tooFew} />
           ) : (
             <EmptyState
               title="还没有检验结果"
@@ -790,7 +901,7 @@ const BacktestPage: React.FC = () => {
           )}
 
           {stockPerf && (
-            <PerformanceCard metrics={stockPerf} title={`${stockPerf.code || codeFilter}`} language={language} />
+            <PerformanceCard metrics={stockPerf} title={`${stockPerf.code || codeFilter}`} language={language} sampleTooFew={sampleInfo.tooFew} />
           )}
         </div>
 
@@ -800,11 +911,18 @@ const BacktestPage: React.FC = () => {
             <ApiErrorAlert error={pageError} className="mb-3" />
           ) : null}
           {!isLoadingPerf && (overallPerf || stockPerf) ? (
-            <BacktestQuantInsights
-              overallPerf={overallPerf}
-              stockPerf={stockPerf}
-              language={language}
-            />
+            <details className="mb-3 rounded-2xl border border-white/10 bg-surface-elevated/35 px-3 py-2">
+              <summary className="cursor-pointer text-xs font-medium text-secondary-text hover:text-foreground">
+                专业指标（量化风险、模拟净值曲线等，平时不用看，点开展开）
+              </summary>
+              <div className="mt-2">
+                <BacktestQuantInsights
+                  overallPerf={overallPerf}
+                  stockPerf={stockPerf}
+                  language={language}
+                />
+              </div>
+            </details>
           ) : null}
           {isLoadingResults ? (
             <div className="flex flex-col items-center justify-center h-64">
@@ -823,7 +941,19 @@ const BacktestPage: React.FC = () => {
               )}
             />
           ) : (
-            <div className="animate-fade-in">
+            <div className="animate-fade-in flex flex-col gap-3">
+              <p className="text-xs text-secondary-text">
+                下面先看汇总（本页去重后 {dedupedRows.length} 条
+                {deduped.duplicateTotal ? `，已合并同股同日重复 ${deduped.duplicateTotal} 条` : ''}
+                {totalResults > results.length ? `；共 ${totalResults} 条，汇总只算本页` : ''}），原始逐条明细折叠在最下面。
+              </p>
+              <GroupSummaryCards title="按股票汇总（本页已检验样本）" groups={byStock} />
+              <GroupSummaryCards title="按判断类型汇总（操作建议；DSA 回测没有选股方法维度）" groups={byAdvice} />
+              <details className="rounded-2xl border border-white/10 bg-surface-elevated/35 px-3 py-2">
+                <summary className="cursor-pointer text-xs font-medium text-secondary-text hover:text-foreground">
+                  原始逐条明细（{dedupedRows.length} 条，点开展开）
+                </summary>
+                <div className="mt-2">
               <div className="backtest-table-toolbar">
                 <div className="backtest-table-toolbar-meta">
                   <span className="label-uppercase">{isNextDayValidation ? text.nextDayValidation : text.resultSet}</span>
@@ -957,6 +1087,9 @@ const BacktestPage: React.FC = () => {
                                   <div className="flex flex-col">
                                     <span>{row.code}</span>
                                     <span className="text-xs text-muted-text">{row.stockName || '--'}</span>
+                                    {(mergedById.get(row.analysisHistoryId) ?? 0) > 0 ? (
+                                      <span className="text-[11px] text-warning">{`同日重复 ${mergedById.get(row.analysisHistoryId)} 条已合并`}</span>
+                                    ) : null}
                                   </div>
                                 </div>
                               </td>
@@ -1090,6 +1223,8 @@ const BacktestPage: React.FC = () => {
               <p className="text-xs text-muted-text text-center mt-2">
                 {formatUiText(text.totalPage, { total: totalResults, page: currentPage, pages: Math.max(totalPages, 1) })}
               </p>
+                </div>
+              </details>
             </div>
           )}
         </section>

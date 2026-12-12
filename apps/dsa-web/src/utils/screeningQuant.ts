@@ -49,10 +49,18 @@ export function normalizeFactorKey(rawKey: string): string {
   return lookupOwnString(CANONICAL_FACTOR_KEY_MAP, rawKey) ?? rawKey;
 }
 
+const EXTRA_FACTOR_LABELS_ZH: Record<string, string> = {
+  value_quality: '估值质量', quality: '质量', growth: '成长', profitability: '盈利能力',
+  safety: '安全性', volatility: '波动', trend: '趋势', capital_heat: '资金热度',
+  dividend: '股息', leverage: '杠杆', sentiment: '情绪', board_heat: '板块热度',
+  industry_heat: '行业热度', concept_heat: '概念热度',
+};
+
 export function getFactorLabel(language: UiLanguage, key: string): string {
   const labelKey = lookupOwnString(QUANT_FACTOR_LABEL_KEYS, key);
-  if (!labelKey) return key;
-  return lookupOwnString(SCREENING_TEXT[language], labelKey) ?? key;
+  if (labelKey) return lookupOwnString(SCREENING_TEXT[language], labelKey) ?? key;
+  if (language !== 'en') return lookupOwnString(EXTRA_FACTOR_LABELS_ZH, key) ?? (/^[a-z]+_[a-z_]+$/.test(key) ? '其他因子' : key);
+  return key;
 }
 
 export function getCandidateExplicitFactorScore(candidate: ScreeningCandidate): number | null {

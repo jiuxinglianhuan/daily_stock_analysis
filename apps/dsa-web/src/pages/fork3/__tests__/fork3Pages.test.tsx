@@ -90,6 +90,29 @@ describe('fork3 pages', () => {
     expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
   });
 
+
+  it('overview refresh shows refreshing state, timestamp, and Chinese failure', async () => {
+    let resolveRefresh!: (value: typeof overviewFixture) => void;
+    api.getOverview
+      .mockResolvedValueOnce(overviewFixture)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveRefresh = resolve; }))
+      .mockRejectedValueOnce(new Error('Network Error'));
+    wrap(<OverviewPage />);
+    expect(await screen.findByText(/已刷新 \d{2}:\d{2}:\d{2}/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '刷新' }));
+    expect(await screen.findByRole('button', { name: '刷新中…' })).toBeDisabled();
+    expect(screen.getByText('正在刷新…')).toBeInTheDocument();
+
+    resolveRefresh(overviewFixture);
+    expect(await screen.findByRole('button', { name: '刷新' })).toBeEnabled();
+    expect(screen.getByText(/已刷新 \d{2}:\d{2}:\d{2}/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '刷新' }));
+    expect(await screen.findByText('刷新失败，仍显示上次数据')).toBeInTheDocument();
+    expect(screen.getByText(/没连上服务器/)).toBeInTheDocument();
+  });
+
   it('sim page degrades on ledger error and shows gate + candidates', async () => {
     api.getSimOverview.mockResolvedValue({
       accounts: [{ id: 1, name: '方法A', equity: 110, principal: 100, profit: 10, profit_pct: 10, positions_count: 2 }],

@@ -5,8 +5,9 @@ import { Badge, Button } from '../common';
 
 /**
  * 告警通知渠道选择（fork3.1）：Bark / 邮件 / PushPlus 多选 + 逐个测试。
- * 后端 GET/PUT /api/v1/fork3/notify-channels、POST .../test 形状未定死，
- * 这里宽容解析多种形状；接口没上线时降级为本地选择并说明，绝不白屏。
+ * 后端 GET/PUT /api/v1/fork3/notify/channels 返回
+ * {channels:{bark:{enabled,configured},email:{...},pushplus:{...}}}，
+ * POST /notify/test。解析以该真实形状为准，兼容旧形状兜底。
  */
 
 type NotifyChannelId = 'bark' | 'email' | 'pushplus';
@@ -59,6 +60,15 @@ function parseNotifyChannels(data: unknown): ChannelState | null {
         apply(c.id ?? c.type ?? c.name ?? c.channel, c.enabled ?? c.selected ?? c.on, c.configured);
       }
     }
+  } else if (obj.channels && typeof obj.channels === 'object') {
+    // 后端真实形状：{channels:{bark:{enabled,configured},...}}
+    for (const [rawId, v] of Object.entries(obj.channels as Record<string, unknown>)) {
+      if (typeof v === 'boolean') apply(rawId, v, null);
+      else if (v && typeof v === 'object') {
+        const c = v as Record<string, unknown>;
+        apply(rawId, c.enabled ?? c.selected ?? c.on, c.configured);
+      }
+    }
   }
   const enabledList = obj.enabled_channels ?? obj.enabledChannels ?? obj.selected;
   if (Array.isArray(enabledList)) {
@@ -79,20 +89,27 @@ function parseNotifyChannels(data: unknown): ChannelState | null {
 export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const [state, setState] = useState<ChannelState>(DEFAULT_STATE);
   const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [testing, setTesting] = useState<NotifyChannelId | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setLoadFailed(false);
+    setLoadError(null);
     try {
       const parsed = parseNotifyChannels(await fork3Api.getNotifyChannels());
       if (parsed) setState(parsed);
-      else setLoadFailed(true);
-    } catch {
-      setLoadFailed(true);
+      else setLoadError('渠道设置读到了，但格式对不上（前后端版本不一致）。下面先显示默认勾选（Bark 开），请更新到最新版后再看。');
+    } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status === 401) {
+        setLoadError('登录会话过期了，渠道设置读不到。请重新登录后再打开这一页。');
+      } else if (status === 404) {
+        setLoadError('服务器还是旧版，没有通知渠道接口。下面先显示默认勾选（Bark 开），升级后再来设置。');
+      } else {
+        setLoadError('渠道设置没读出来（网络暂时不通）。下面先显示默认勾选（Bark 开），点「重新读取」再试。');
+      }
     } finally {
       setLoading(false);
     }
@@ -113,9 +130,9 @@ export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = fals
     try {
       await fork3Api.saveNotifyChannels(CHANNELS.map(({ id }) => ({ id, enabled: state[id].enabled })));
       setMessage('已保存：告警触发时会按上面勾选的渠道发送。');
-      setLoadFailed(false);
+      setLoadError(null);
     } catch {
-      setMessage('保存没成功（通知渠道接口可能还没上线）。勾选先留在这里，接口好了再点一次保存。');
+      setMessage('保存没成功，勾选先留在这里。请检查网络后，再点一次「保存渠道」。');
     } finally {
       setSaving(false);
     }
@@ -128,7 +145,7 @@ export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = fals
       await fork3Api.testNotifyChannel(id);
       setMessage(`已向「${label}」发了一条测试消息，请看手机/邮箱有没有收到。没收到说明这个渠道还没配置好。`);
     } catch {
-      setMessage(`「${label}」测试没发出去：这个渠道可能还没配置，或接口还没上线。`);
+      setMessage(`「${label}」测试没发出去：这个渠道可能还没配置好，或网络暂时不通。`);
     } finally {
       setTesting(null);
     }
@@ -148,21 +165,21 @@ export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = fals
         </Button>
       </div>
 
-      {loadFailed ? (
-        <p className="mt-2 text-xs text-warning">
-          暂时读不到已保存的渠道设置（接口可能还没上线），下面是默认勾选（Bark 开）。勾好后点「保存渠道」试试。
+      {loadError ? (
+        <p className="mt-2 text-xs leading-5 text-warning" role="alert">
+          {loadError}
         </p>
       ) : null}
 
-      <div className={`mt-4 grid gap-4 ${compact ? '' : 'sm:grid-cols-3'}`}>
+      <div className={`mt-3 grid gap-3 ${compact ? '' : 'sm:grid-cols-3'}`}>
         {CHANNELS.map(({ id, label, hint }) => (
           <div key={id} className="rounded-xl border border-border/60 bg-card/50 p-3">
-            <label className="flex cursor-pointer items-start gap-2">
+            <label className="flex min-h-10 cursor-pointer items-start gap-2 py-1">
               <input
                 type="checkbox"
                 checked={state[id].enabled}
                 onChange={() => toggle(id)}
-                className="mt-1 h-4 w-4 shrink-0"
+                className="mt-0.5 h-5 w-5 shrink-0"
                 aria-label={`启用${label}`}
               />
               <span className="min-w-0">

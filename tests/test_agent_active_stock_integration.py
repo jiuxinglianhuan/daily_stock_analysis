@@ -1269,8 +1269,10 @@ def test_actual_multi_api_general_question_keeps_null_and_real_guard_denies_gues
     assert response.status_code == 200 and messages_seen and requests == []
     payload = response.json() if not stream else json.loads(response.text.splitlines()[0][6:])
     assert payload["active_stock_context"] is None and payload["session_state_version"] == 1
-    assert any("stock_scope_violation" in row.get("content", "")
-               for rows in messages_seen for row in rows if row["role"] == "tool")
+    tool_contents = [row.get("content", "") for rows in messages_seen for row in rows if row["role"] == "tool"]
+    assert any("没确认要查哪只股票" in content for content in tool_contents)
+    assert all("stock_scope_violation" not in content and "allowed_stock_codes" not in content
+               for content in tool_contents)
     current = db.read_chat_session_snapshot("multi-api-general")
     assert current["active_stock_context"] is None
     assert [row["role"] for row in current["messages"]] == ["user", "assistant"]
@@ -2441,7 +2443,7 @@ def test_actual_chat_api_full_name_overlap(actual_bundled_chat_api, stream, mess
         assert events[-1]["type"] == "done"
     if code is None:
         assert accepted["active_stock_context"] is None
-        assert "请明确提供" in final["content"]
+        assert "没确认你想看哪只股票" in final["content"]
         assert requests == []
     else:
         assert accepted["active_stock_context"]["stock_code"] == code

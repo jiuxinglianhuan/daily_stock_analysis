@@ -146,7 +146,7 @@ const TokenUsagePage: React.FC = () => {
 
   return (
     <AppPage>
-      <div className="space-y-5">
+      <div className="space-y-4">
         <PageHeader
           eyebrow={t('usage.eyebrow')}
           title={t('usage.title')}
@@ -160,7 +160,7 @@ const TokenUsagePage: React.FC = () => {
                     type="button"
                     onClick={() => setPeriod(option)}
                     className={cn(
-                      'rounded-lg px-3 py-1.5 text-sm transition-colors',
+                      'min-h-10 rounded-lg px-3 py-1.5 text-sm transition-colors',
                       period === option
                         ? 'bg-cyan text-background shadow-soft-card'
                         : 'text-secondary-text hover:bg-hover hover:text-foreground'
@@ -186,7 +186,7 @@ const TokenUsagePage: React.FC = () => {
         {error ? <ApiErrorAlert error={error} actionLabel={t('common.retry')} onAction={() => void loadDashboard()} /> : null}
 
         {loading && !dashboard ? (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             {Array.from({ length: 4 }).map((_, index) => (
               <div key={index} className="h-28 animate-pulse rounded-2xl border border-border/70 bg-card/60" />
             ))}
@@ -195,7 +195,7 @@ const TokenUsagePage: React.FC = () => {
 
         {dashboard ? (
           <>
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
               <StatCard label={t('usage.totalTokens')} value={formatNumber(dashboard.totalTokens, language)} hint={t('usage.dateRange', { from: dashboard.fromDate, to: dashboard.toDate })} icon={<Database className="h-5 w-5" />} tone="primary" />
               <StatCard label={t('usage.totalCalls')} value={formatNumber(dashboard.totalCalls, language)} hint={t('usage.totalCallsHint')} icon={<Activity className="h-5 w-5" />} />
               <StatCard label={t('usage.promptTokens')} value={formatNumber(dashboard.totalPromptTokens, language)} hint={t('usage.promptTokensHint')} icon={<Cpu className="h-5 w-5" />} />
@@ -205,10 +205,10 @@ const TokenUsagePage: React.FC = () => {
             {dashboard.totalCalls === 0 ? (
               <EmptyState title={t('usage.emptyTitle')} description={t('usage.emptyDescription')} />
             ) : (
-              <div className="grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(360px,0.75fr)]">
+              <div className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(360px,0.75fr)]">
                 <section className="space-y-4">
                   <div>
-                    <h2 className="text-lg font-semibold text-foreground">{t('usage.modelUsage')}</h2>
+                    <h2 className="text-base font-semibold text-foreground">{t('usage.modelUsage')}</h2>
                     <p className="mt-1 text-sm text-secondary-text">{t('usage.modelUsageDescription')}</p>
                   </div>
                   <div className="grid gap-4">
@@ -251,14 +251,15 @@ const TokenUsagePage: React.FC = () => {
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-lg font-semibold text-foreground">{t('usage.recentCalls')}</h2>
+                  <h2 className="text-base font-semibold text-foreground">{t('usage.recentCalls')}</h2>
                   <p className="mt-1 text-sm text-secondary-text">{t('usage.recentCallsDescription')}</p>
                 </div>
                 <Clock3 className="h-5 w-5 text-secondary-text" />
               </div>
               <div className="overflow-hidden rounded-2xl border border-border/70 bg-card/75 shadow-soft-card">
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-border/70 text-sm">
+                <p className="table-scroll-hint px-4 pt-3">表格可左右滑动查看 →</p>
+                <div className="table-scroll">
+                  <table className="min-w-[640px] w-full sm:min-w-full divide-y divide-border/70 text-sm">
                     <thead className="bg-surface-2/70 text-left text-xs uppercase tracking-[0.16em] text-secondary-text">
                       <tr>
                         <th className="px-4 py-3 font-medium">{t('usage.table.time')}</th>
@@ -274,7 +275,7 @@ const TokenUsagePage: React.FC = () => {
                         <tr key={item.id} className="hover:bg-hover/60">
                           <td className="whitespace-nowrap px-4 py-3 text-secondary-text">{formatDateTime(item.calledAt, language)}</td>
                           <td className="whitespace-nowrap px-4 py-3 text-foreground">{getCallTypeLabel(item.callType, t)}</td>
-                          <td className="min-w-56 px-4 py-3">
+                          <td className="min-w-40 px-4 py-3 sm:min-w-56">
                             <div className="max-w-[18rem] truncate font-medium text-foreground">{item.model}</div>
                             {item.stockCode ? <div className="text-xs text-secondary-text">{item.stockCode}</div> : null}
                           </td>

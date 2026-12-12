@@ -27,9 +27,9 @@ export const Card: React.FC<CardProps> = ({
 }) => {
   const paddingStyles = {
     none: '',
-    sm: 'p-4',
-    md: 'p-5',
-    lg: 'p-6',
+    sm: 'p-3.5 sm:p-4',
+    md: 'p-4 sm:p-5',
+    lg: 'p-4 sm:p-6',
   };
 
   const variantStyles = {
@@ -42,12 +42,12 @@ export const Card: React.FC<CardProps> = ({
 
   if (variant === 'gradient') {
     return (
-      <div className={cn(variantStyles.gradient, className)} style={style}>
+      <div className={cn('min-w-0 max-w-full', variantStyles.gradient, className)} style={style}>
         <div className={cn('gradient-border-card-inner', paddingStyles[padding])}>
           {(title || subtitle) && (
             <div className="mb-3">
               {subtitle ? <span className="label-uppercase">{subtitle}</span> : null}
-              {title ? <h3 className="mt-1 text-lg font-semibold text-foreground">{title}</h3> : null}
+              {title ? <h3 className="mt-1 text-base font-semibold text-foreground">{title}</h3> : null}
             </div>
           )}
           {children}
@@ -59,12 +59,12 @@ export const Card: React.FC<CardProps> = ({
   return (
     <div
       style={style}
-      className={cn('rounded-2xl', variantStyles[variant], hoverStyles, paddingStyles[padding], className)}
+      className={cn('min-w-0 max-w-full rounded-2xl', variantStyles[variant], hoverStyles, paddingStyles[padding], className)}
     >
       {(title || subtitle) && (
         <div className="mb-3">
           {subtitle ? <span className="label-uppercase">{subtitle}</span> : null}
-          {title ? <h3 className="mt-1 text-lg font-semibold text-foreground">{title}</h3> : null}
+          {title ? <h3 className="mt-1 text-base font-semibold text-foreground">{title}</h3> : null}
         </div>
       )}
       {children}

@@ -26,6 +26,7 @@ from api.v1.schemas.stocks import (
     StockHistoryResponse,
     StockProfileResponse,
     StockQuote,
+    TradingDayResponse,
 )
 from api.v1.schemas.history import WatchlistRequest, WatchlistResponse
 from api.v1.schemas.common import ErrorResponse
@@ -269,6 +270,36 @@ async def parse_import(request: Request) -> ExtractFromImageResponse:
 
 
 @router.get(
+    "/trading-day",
+    response_model=TradingDayResponse,
+    responses={422: {"description": "日期格式不正确", "model": ErrorResponse}},
+    summary="判断某日是否交易日",
+    description="录入表单非交易日提醒：周末恒为非交易日，节假日按交易日历判断。",
+)
+def get_trading_day(
+    date: str = Query(..., description="日期 YYYY-MM-DD", pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    market: str = Query("cn", description="市场 cn/hk/us/jp/kr/tw/au"),
+) -> TradingDayResponse:
+    from datetime import date as _date
+
+    try:
+        check_date = _date.fromisoformat(date)
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "invalid_date", "message": f"日期不正确：{date}，请用 YYYY-MM-DD"},
+        )
+    # 周末不依赖交易日历包是否安装；工作日节假日靠 exchange-calendars
+    # （未安装时 is_market_open fail-open，只能判周末，见报告受限项）。
+    is_trading = check_date.weekday() < 5
+    if is_trading:
+        from src.core.trading_calendar import is_market_open
+
+        is_trading = is_market_open(market, check_date)
+    return TradingDayResponse(date=date, market=market, is_trading_day=is_trading)
+
+
+@router.get(
     "/watchlist",
     response_model=WatchlistResponse,
     responses={
@@ -448,9 +479,18 @@ def get_stock_quote(stock_code: str) -> StockQuote:
                 }
             )
         
+        stock_name = result.get("stock_name")
+        if not stock_name or str(stock_name).strip().upper() == stock_code.strip().upper():
+            # 行情源没给中文名时用代码映射/股票索引补齐（录入确认用）
+            try:
+                from src.data.stock_index_loader import resolve_stock_name
+
+                stock_name = resolve_stock_name(stock_code) or stock_name
+            except Exception:
+                pass
         return StockQuote(
             stock_code=result.get("stock_code", stock_code),
-            stock_name=result.get("stock_name"),
+            stock_name=stock_name,
             current_price=result.get("current_price", 0.0),
             change=result.get("change"),
             change_percent=result.get("change_percent"),

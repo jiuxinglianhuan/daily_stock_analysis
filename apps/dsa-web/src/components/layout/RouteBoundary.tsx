@@ -10,13 +10,24 @@ type PageLoadingFallbackProps = {
 
 export const PageLoadingFallback: React.FC<PageLoadingFallbackProps> = ({ fullPage = true }) => (
   <div
+    role="status"
+    aria-busy="true"
+    aria-label="页面加载中"
     className={
       fullPage
-        ? 'flex min-h-screen items-center justify-center bg-base'
-        : 'flex min-h-[60vh] items-center justify-center'
+        ? 'flex min-h-screen items-center justify-center bg-base px-4'
+        : 'w-full px-0 py-2'
     }
   >
-    <div className="h-8 w-8 animate-spin rounded-full border-2 border-cyan/20 border-t-cyan" />
+    <span className="sr-only">页面加载中…</span>
+    <div className={fullPage ? 'w-full max-w-md space-y-3' : 'w-full space-y-3'} aria-hidden="true">
+      <div className="skeleton-block h-16 w-full" />
+      <div className="grid grid-cols-2 gap-3">
+        <div className="skeleton-block h-24" />
+        <div className="skeleton-block h-24" />
+      </div>
+      <div className="skeleton-block h-36 w-full" />
+    </div>
   </div>
 );
 
@@ -83,7 +94,7 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBo
             </button>
             <button
               type="button"
-              className="rounded-xl border border-border/70 bg-card px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-hover"
+              className="min-h-10 rounded-xl border border-border/70 bg-card px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-hover"
               onClick={() => window.location.assign('/')}
             >
               {this.props.text.backHome}

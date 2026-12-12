@@ -30,6 +30,8 @@ class PortfolioAccountItem(BaseModel):
     id: int
     owner_id: Optional[str] = None
     name: str
+    # fork3 真实/模拟标记（real/sim）；旧数据缺失时为 None，前端按名称兜底
+    kind: Optional[str] = None
     broker: Optional[str] = None
     market: str
     base_currency: str
@@ -151,6 +153,8 @@ class PortfolioCorporateActionListResponse(BaseModel):
 
 class PortfolioPositionItem(BaseModel):
     symbol: str
+    # 股票中文名（代码映射/股票索引）；查不到为 None，前端只显示代码
+    name: Optional[str] = None
     market: str
     currency: str
     quantity: float

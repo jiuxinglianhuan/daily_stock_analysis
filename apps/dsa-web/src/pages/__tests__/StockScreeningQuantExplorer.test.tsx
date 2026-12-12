@@ -211,12 +211,12 @@ describe('StockScreeningPage Quant Factor Explorer', () => {
       expect(screen.queryByText('候选量化多因子横向对比矩阵')).not.toBeInTheDocument();
 
       // Filter by risk level & keyword -> updates filtered header count pill
-      fireEvent.click(screen.getByRole('button', { name: '仅低风险' }));
+      fireEvent.click(screen.getByRole('button', { name: /仅低风险/ }));
       expect(screen.getByText('显示 1 / 2 只候选')).toBeInTheDocument();
       expect(screen.getByText('贵州茅台')).toBeInTheDocument();
       expect(screen.queryByText('宁德时代')).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: '全部风险' }));
+      fireEvent.click(screen.getByRole('button', { name: /全部风险/ }));
       expect(screen.queryByText('显示 1 / 2 只候选')).not.toBeInTheDocument();
       fireEvent.change(screen.getByLabelText('按代码、名称或行业过滤候选'), {
         target: { value: '新能源' },

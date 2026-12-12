@@ -1337,8 +1337,22 @@ class ScreeningService:
             "result_variant_pool_size": raw_data.get("result_variant_pool_size") or 0,
             "result_variant_rotated_slots": raw_data.get("result_variant_rotated_slots") or 0,
         }
+        # 行业全空时明说原因（默认行业补齐未开启/快照源不带行业），
+        # 界面据此标注「行业数据缺失」，不让用户以为是坏了。
+        if selected and not any(str(c.get("industry") or "").strip() for c in selected):
+            response["warnings"] = list(response.get("warnings") or []) + [
+                "Industry data missing: snapshot source provides no industry "
+                "and industry enrichment is not enabled"
+            ]
+        # 历史落库结果要回传：此前 save 失败被静默吞掉，界面无从知道
+        # 「这次运行没进历史」。history_saved=False 时界面会提示。
+        history_saved = False
         if self.db_manager is not None:
-            self.db_manager.save_screening_run(response)
+            try:
+                history_saved = bool(self.db_manager.save_screening_run(response))
+            except Exception as exc:  # noqa: BLE001 - history must not block screening
+                logger.warning("Screening run history save failed: %s", exc)
+        response["history_saved"] = history_saved
         return response
 
 
