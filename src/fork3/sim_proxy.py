@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """fork3 模拟盘只读代理：数据实时从自研账本 ashare-sim-ledger API 读，不重复记账。
 
-配置（.env）：SIM_LEDGER_BASE_URL（如 http://192.168.31.2:8899）、SIM_LEDGER_API_KEY。
+配置（.env）：SIM_LEDGER_BASE_URL（如 http://192.168.1.10:8899）、SIM_LEDGER_API_KEY。
 60 秒缓存；账本不可达返回 HTTP 200 + {accounts:[], total:{...null},
 error: 中文原因, retryable: true}（未配置时 retryable=false），
 界面降级提示不白屏、不崩。鉴权：Authorization: Bearer <key>。
@@ -11,6 +11,10 @@ fork3.1：
   导致账本 400，NO_PROXY 配置不可靠，代码层直接禁用代理。
 - 正确映射账本 GET /api/accounts 的 {total, accounts} 结构
   （display 优先作 name，保留 group/cash/market_value/positions 明细）。
+
+fork33：透传账本已有 today_change/snapshots/groups/每户 trades/
+closed_trades/win_rate 等字段，并代理账本 GET /api/trades、
+GET /api/watchlist 与 POST /api/trades/import（模拟买卖记账）。
 
 数据源抽象（seam）：fetch_sim_accounts() 是唯一取数入口，返回账本原始
 payload；将来模拟账户迁入 DSA 原生 portfolio 后，只需把该函数换成读
@@ -36,7 +40,7 @@ _CACHE_TTL = 60
 _direct_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-def _fetch(path: str, timeout: float = 8) -> Optional[dict]:
+def _fetch(path: str, timeout: float = 8):
     base = (os.getenv("SIM_LEDGER_BASE_URL") or "").strip().rstrip("/")
     if not base:
         return None
@@ -46,6 +50,22 @@ def _fetch(path: str, timeout: float = 8) -> Optional[dict]:
         headers["X-API-Key"] = api_key
         headers["Authorization"] = f"Bearer {api_key}"
     req = urllib.request.Request(base + path, headers=headers)
+    with _direct_opener.open(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="ignore"))
+
+
+def _post(path: str, body: dict, timeout: float = 8):
+    base = (os.getenv("SIM_LEDGER_BASE_URL") or "").strip().rstrip("/")
+    if not base:
+        return None
+    headers = {"User-Agent": "DSA-fork3", "Accept": "application/json",
+               "Content-Type": "application/json"}
+    api_key = (os.getenv("SIM_LEDGER_API_KEY") or "").strip()
+    if api_key:
+        headers["X-API-Key"] = api_key
+        headers["Authorization"] = f"Bearer {api_key}"
+    req = urllib.request.Request(base + path, headers=headers, method="POST",
+                                 data=json.dumps(body).encode("utf-8"))
     with _direct_opener.open(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8", errors="ignore"))
 
@@ -87,9 +107,12 @@ def _normalize_position(entry) -> Optional[dict]:
         "shares": int(shares) if shares is not None and shares == int(shares) else shares,
         "cost_price": _num(_first(entry, "cost_price", "avg_cost", "cost")),
         "current_price": _num(_first(entry, "current_price", "price", "last_price")),
-        "market_value": _num(_first(entry, "market_value", "market_value_base")),
+        "market_value": _num(_first(entry, "market_value", "value", "market_value_base")),
         "profit": _num(_first(entry, "profit", "pnl", "unrealized_pnl")),
         "profit_pct": _num(_first(entry, "profit_pct", "pnl_pct", "return_pct")),
+        "today_pct": _num(entry.get("today_pct")),
+        "buy_date": entry.get("buy_date"),
+        "sellable": entry.get("sellable"),
     }
 
 
@@ -119,6 +142,7 @@ def _normalize_accounts(payload: dict) -> list[dict]:
         accounts.append({
             "id": entry.get("id"),
             "name": display or str(entry.get("name") or ""),
+            "account_name": str(entry.get("name") or ""),
             "display": display,
             "group": str(entry.get("group") or ""),
             "equity": equity,
@@ -131,6 +155,16 @@ def _normalize_accounts(payload: dict) -> list[dict]:
             "profit_pct": profit_pct,
             "pnl_pct": profit_pct,
             "positions": positions,
+            "status": entry.get("status"),
+            "note": entry.get("note"),
+            "today_change": _num(entry.get("today_change")),
+            "trade_count": entry.get("trade_count"),
+            "closed_count": entry.get("closed_count"),
+            "win_count": entry.get("win_count"),
+            "win_rate": _num(entry.get("win_rate")),
+            "realized_pnl": _num(entry.get("realized_pnl")),
+            "trades": entry.get("trades") if isinstance(entry.get("trades"), list) else [],
+            "closed_trades": entry.get("closed_trades") if isinstance(entry.get("closed_trades"), list) else [],
             "positions_count": entry.get("positions_count", len(positions)),
         })
     return accounts
@@ -155,6 +189,8 @@ def _normalize_total(payload: dict, accounts: list[dict]) -> dict:
             "profit_pct": profit_pct,
             "pnl_pct": profit_pct,
             "accounts": raw.get("accounts", len(accounts)),
+            "today_change": _num(raw.get("today_change")),
+            "quote_time": raw.get("quote_time"),
         }
     total_equity = sum(a["equity"] or 0 for a in accounts)
     total_principal = sum(a["principal"] or 0 for a in accounts)
@@ -170,13 +206,16 @@ def _normalize_total(payload: dict, accounts: list[dict]) -> dict:
         "profit_pct": round(total_profit / total_principal * 100, 2) if total_principal else None,
         "pnl_pct": round(total_profit / total_principal * 100, 2) if total_principal else None,
         "accounts": len(accounts),
+        "today_change": round(sum(a.get("today_change") or 0 for a in accounts), 2) if accounts else None,
+        "quote_time": None,
     }
 
 
 def _empty_total() -> dict:
     return {"equity": None, "principal": None, "initial_capital": None, "cash": None,
             "market_value": None, "profit": None, "pnl": None,
-            "profit_pct": None, "pnl_pct": None, "accounts": 0}
+            "profit_pct": None, "pnl_pct": None, "accounts": 0,
+            "today_change": None, "quote_time": None}
 
 
 def _error_message(exc: Exception) -> str:
@@ -202,7 +241,8 @@ def sim_overview(*, force: bool = False) -> dict:
     if not force and _cache["data"] is not None and now - _cache["at"] < _CACHE_TTL:
         return _cache["data"]
     if not (os.getenv("SIM_LEDGER_BASE_URL") or "").strip():
-        result = {"accounts": [], "total": _empty_total(), "retryable": False,
+        result = {"accounts": [], "total": _empty_total(), "groups": [],
+                  "snapshots": {"total": [], "accounts": {}}, "retryable": False,
                   "error": "账本未配置：请在 .env 设置 SIM_LEDGER_BASE_URL（账本地址）"}
         _cache.update(at=now, data=result)
         return result
@@ -211,13 +251,99 @@ def sim_overview(*, force: bool = False) -> dict:
         accounts = _normalize_accounts(payload)
         result = {"accounts": accounts,
                   "total": _normalize_total(payload, accounts),
+                  "groups": payload.get("groups") if isinstance(payload.get("groups"), list) else [],
+                  "snapshots": payload.get("snapshots") if isinstance(payload.get("snapshots"), dict) else {"total": [], "accounts": {}},
                   "error": None, "retryable": False}
     except Exception as exc:  # noqa: BLE001
         logger.warning("[fork3] sim ledger proxy failed: %s", exc)
-        result = {"accounts": [], "total": _empty_total(),
+        result = {"accounts": [], "total": _empty_total(), "groups": [],
+                  "snapshots": {"total": [], "accounts": {}},
                   "error": _error_message(exc), "retryable": True}
     _cache.update(at=now, data=result)
     return result
+
+
+def _ledger_unconfigured() -> Optional[dict]:
+    if not (os.getenv("SIM_LEDGER_BASE_URL") or "").strip():
+        return {"error": "账本未配置：请在 .env 设置 SIM_LEDGER_BASE_URL（账本地址）",
+                "retryable": False}
+    return None
+
+
+def sim_trades(account: str = "", limit: int = 200) -> dict:
+    """代理账本 GET /api/trades（交易流水，account 为账本账户名）。"""
+    unconfigured = _ledger_unconfigured()
+    if unconfigured:
+        return {"trades": [], **unconfigured}
+    from urllib.parse import urlencode
+
+    params = {"limit": max(1, min(int(limit or 200), 1000))}
+    if account:
+        params["account"] = account
+    try:
+        payload = _fetch("/api/trades?" + urlencode(params))
+        trades = payload if isinstance(payload, list) else (payload or {}).get("trades", [])
+        return {"trades": trades if isinstance(trades, list) else [],
+                "error": None, "retryable": False}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[fork3] sim trades proxy failed: %s", exc)
+        return {"trades": [], "error": _error_message(exc), "retryable": True}
+
+
+def sim_watchlist(day: str = "") -> dict:
+    """代理账本 GET /api/watchlist（14:30 关注候选详情）。"""
+    unconfigured = _ledger_unconfigured()
+    if unconfigured:
+        return {"date": day, "dates": [], "items": [], **unconfigured}
+    from urllib.parse import urlencode
+
+    path = "/api/watchlist" + (("?" + urlencode({"date": day})) if day else "")
+    try:
+        payload = _fetch(path) or {}
+        if not isinstance(payload, dict):
+            payload = {"items": payload}
+        return {"date": payload.get("date") or day, "dates": payload.get("dates") or [],
+                "items": payload.get("items") or [], "error": None, "retryable": False}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[fork3] sim watchlist proxy failed: %s", exc)
+        return {"date": day, "dates": [], "items": [],
+                "error": _error_message(exc), "retryable": True}
+
+
+def sim_trade_create(*, account: str, side: str, code: str, name: str = "",
+                     price: float = 0, shares: int = 0, day: str = "") -> dict:
+    """模拟买卖记账：代理账本 POST /api/trades/import（自动扣/加现金、算费率）。
+
+    external_id 带时间戳避免同日同价同股数重复记账被账本幂等吞掉；
+    账本返回 imported=0 时如实报错，不假装成功。成功后清总览缓存。
+    """
+    unconfigured = _ledger_unconfigured()
+    if unconfigured:
+        return {"ok": False, **unconfigured}
+    side = (side or "").upper()
+    code = str(code or "").strip().zfill(6)
+    if side not in ("BUY", "SELL") or not account or not code.isdigit() or len(code) != 6 \
+            or not price or float(price) <= 0 or not shares or int(shares) <= 0:
+        return {"ok": False, "retryable": False,
+                "error": "记账参数不完整：账户、买卖方向、6 位代码、价格、股数都要填对"}
+    from datetime import date as _date
+
+    trade_day = day or _date.today().isoformat()
+    item = {"account": account, "date": trade_day, "code": code, "name": name or "",
+            "side": side, "price": float(price), "shares": int(shares),
+            "external_id": f"dsa-fork33|{account}|{trade_day}|{code}|{side}|{price}|{shares}|{int(time.time() * 1000)}"}
+    try:
+        payload = _post("/api/trades/import", {"trades": [item]}) or {}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[fork3] sim trade create proxy failed: %s", exc)
+        return {"ok": False, "error": _error_message(exc), "retryable": True}
+    errors = payload.get("errors") or []
+    if not payload.get("imported"):
+        detail = "；".join(str(e) for e in errors) or "账本未记入（可能重复）"
+        return {"ok": False, "error": f"账本记账失败：{detail}", "retryable": False,
+                "result": payload}
+    _cache.update(at=0.0, data=None)
+    return {"ok": True, "error": None, "retryable": False, "result": payload}
 
 
 def sim_methods() -> dict:

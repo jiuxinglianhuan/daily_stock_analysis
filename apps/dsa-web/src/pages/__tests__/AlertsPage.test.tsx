@@ -216,7 +216,7 @@ describe('AlertsPage', () => {
 
     expect(await screen.findByText(/评估 2 · 触发 1 · 降级 1 · 跳过 0/)).toBeInTheDocument();
     expect(screen.getByText('自选股 - 600519')).toBeInTheDocument();
-    expect(screen.getByText(/not_triggered \/ degraded/)).toBeInTheDocument();
+    expect(screen.getByText(/未触发 \/ 记录：数据降级/)).toBeInTheDocument();
   });
 
   it('creates a rule through the page form and reloads rules', async () => {

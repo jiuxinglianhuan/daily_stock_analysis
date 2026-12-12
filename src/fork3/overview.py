@@ -94,6 +94,54 @@ def market_review_summary(day: str) -> dict:
     }
 
 
+def watchlist_rows(day: Optional[str] = None) -> list[dict]:
+    """自选股动态行：中文名 + 最新收盘/涨跌/价格日期 + 距买点（计划里带「买」的触发点）。
+
+    没有计划买点就如实给 None，前端写「未设买点」，不编造。
+    """
+    from src.fork3.holdings import _stock_name, list_plans, trigger_distances
+
+    plans = {p["code"]: p for p in list_plans()}
+    out = []
+    with connect() as conn:
+        for code in watchlist_codes():
+            close = change = price_date = None
+            try:
+                daily = conn.execute(
+                    "SELECT date, close, pct_chg FROM stock_daily WHERE code=? "
+                    "ORDER BY date DESC LIMIT 1",
+                    (code,),
+                ).fetchone()
+            except Exception:
+                daily = None
+            if daily:
+                price_date, close, change = daily["date"], daily["close"], daily["pct_chg"]
+            buy = None
+            plan = plans.get(code)
+            if plan:
+                candidates = [
+                    d for d in trigger_distances(plan, close)
+                    if "买" in (d.get("label") or "") or "买" in (d.get("action") or "")
+                ]
+                valid = [d for d in candidates if d.get("distance") is not None]
+                buy = min(valid, key=lambda d: abs(d["distance"])) if valid else (
+                    candidates[0] if candidates else None)
+            out.append({
+                "code": code,
+                "name": _stock_name(conn, code),
+                "close": close,
+                "change_pct": change,
+                "price_date": price_date,
+                "buy_label": buy["label"] if buy else None,
+                "buy_price_low": buy["price_low"] if buy else None,
+                "buy_price_high": buy["price_high"] if buy else None,
+                "buy_distance": buy["distance"] if buy else None,
+                "buy_distance_pct": buy["distance_pct"] if buy else None,
+                "buy_inside": bool(buy and buy.get("inside")),
+            })
+    return out
+
+
 def build_overview(day: Optional[str] = None) -> dict:
     from src.fork3.announcements import recent_announcements
     from src.fork3.commodity import commodity_overview
@@ -106,16 +154,33 @@ def build_overview(day: Optional[str] = None) -> dict:
     day = day or date.today().isoformat()
     codes = watchlist_codes()
     holdings_info = holdings_overview_with_reason()
+    watchlist = watchlist_rows(day)
+    # 公告带中文名：先用自选/持仓/报告里已知的名字，缺的再查名称表。
+    name_by_code = {r["code"]: r["name"] for r in watchlist if r.get("name")}
+    for h in holdings_info["holdings"]:
+        if h.get("name"):
+            name_by_code.setdefault(h["code"], h["name"])
+    announcements = recent_announcements(days=3, limit=20)
+    missing = [a["code"] for a in announcements if a.get("code") and a["code"] not in name_by_code]
+    if missing:
+        from src.fork3.holdings import _stock_name
+
+        with connect() as conn:
+            for code in missing:
+                name_by_code[code] = _stock_name(conn, code)
+    for a in announcements:
+        a["name"] = name_by_code.get(a.get("code") or "")
     return {
         "date": day,
         "reports_summary": reports_summary(day),
+        "watchlist": watchlist,
         "holdings": holdings_info["holdings"],
         "holdings_totals": holdings_info.get("totals") or {},
         "holdings_reason": holdings_info["reason"],
         "real_accounts": holdings_info["real_accounts"],
         "ledger": ledger_overview(limit=15),
         "completeness": completeness_for_date(day),
-        "announcements": recent_announcements(days=3, limit=20),
+        "announcements": announcements,
         "commodities": commodity_overview(),
         "peers": peers_overview(codes),
         "newsnow": newsnow_status(),

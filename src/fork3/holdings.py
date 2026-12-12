@@ -132,7 +132,13 @@ def _row_to_plan(row) -> dict:
         triggers = json.loads(row["triggers_json"] or "[]")
     except json.JSONDecodeError:
         triggers = []
-    return {"code": row["code"], "core_shares": row["core_shares"],
+    try:
+        from src.data.stock_index_loader import resolve_stock_name
+
+        plan_name = resolve_stock_name(row["code"])
+    except Exception:  # noqa: BLE001 - 名称查不到不阻断计划列表
+        plan_name = None
+    return {"code": row["code"], "name": plan_name, "core_shares": row["core_shares"],
             "active_shares": row["active_shares"], "triggers": triggers,
             "note": row["note"], "updated_at": row["updated_at"]}
 

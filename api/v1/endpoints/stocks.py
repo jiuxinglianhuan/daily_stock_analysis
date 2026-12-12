@@ -12,7 +12,7 @@
 """
 
 import logging
-from typing import Optional
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile, Depends
 
@@ -277,8 +277,8 @@ async def parse_import(request: Request) -> ExtractFromImageResponse:
     description="录入表单非交易日提醒：周末恒为非交易日，节假日按交易日历判断。",
 )
 def get_trading_day(
-    date: str = Query(..., description="日期 YYYY-MM-DD", pattern=r"^\d{4}-\d{2}-\d{2}$"),
-    market: str = Query("cn", description="市场 cn/hk/us/jp/kr/tw/au"),
+    date: Annotated[str, Query(description="日期 YYYY-MM-DD", pattern=r"^\d{4}-\d{2}-\d{2}$")],
+    market: Annotated[str, Query(description="市场 cn/hk/us/jp/kr/tw/au")] = "cn",
 ) -> TradingDayResponse:
     from datetime import date as _date
 

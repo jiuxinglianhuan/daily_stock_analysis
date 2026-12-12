@@ -160,7 +160,7 @@ export const AlertRuleList: React.FC<AlertRuleListProps> = ({
   return (
     <Card
       title={text.title}
-      subtitle={formatUiText(text.subtitle, { total })}
+      subtitle={isLoading && rules.length === 0 ? text.loadingRules : formatUiText(text.subtitle, { total })}
       variant="bordered"
       padding="md"
       className={className}

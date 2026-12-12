@@ -74,9 +74,9 @@ describe('AlertTriggerHistory', () => {
     expect(screen.getByText('触发历史')).toBeInTheDocument();
     expect(screen.getByText('评估记录')).toBeInTheDocument();
     expect(screen.getByText('已触发')).toBeInTheDocument();
-    expect(screen.getByText('降级')).toBeInTheDocument();
+    expect(screen.getByText('数据降级')).toBeInTheDocument();
     expect(screen.getByText('CN · 盘中')).toBeInTheDocument();
-    expect(screen.getByText('质量：good')).toBeInTheDocument();
+    expect(screen.getByText('质量：好')).toBeInTheDocument();
     expect(screen.getByText('limit one；limit two')).toBeInTheDocument();
   });
 

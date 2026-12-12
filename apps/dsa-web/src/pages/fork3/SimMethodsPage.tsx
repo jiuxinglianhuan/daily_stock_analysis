@@ -2,11 +2,35 @@ import type React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import BacktestPage from '../BacktestPage';
-import { fork3Api, type Fork3SimMethods, type Fork3SimOverview } from '../../api/fork3';
-import { AppPage, Badge, Button, EmptyState, InlineAlert, Loading, PageHeader } from '../../components/common';
+import { fork3Api, type Fork3SimMethods } from '../../api/fork3';
+import { AppPage, Button, EmptyState, InlineAlert, Loading, PageHeader } from '../../components/common';
 import { cn } from '../../utils/cn';
-import { EmptyLine, SectionCard } from './shared';
-import { errorMessage, fmtMoney, fmtNum, fmtPct, fmtRate, fmtSigned, toneClass } from './format';
+import { errorMessage } from './format';
+import { SimOverview } from './sim/SimOverview';
+import {
+  SimAbout, SimAccountDetail, SimAccounts, SimHoldings, SimSettings, SimTrades, SimWatch,
+  TradeModal, type TradeDraft,
+} from './sim/SimViews';
+import { accountKey, type SimAccount, type SimOverviewExt } from './sim/simData';
+
+/**
+ * 模拟盘（fork33 照自研账本搬）：点进来顶栏是账本左侧那排横过来——
+ * 总览｜关注列表｜账户｜持仓｜交易记录｜设置｜关于，右边 ＋买入；回测页签保留。
+ * 数据走 /api/v1/fork3/sim/* 代理账本（含流水/关注/买卖记账），剩余缺口在各页明确标注。
+ */
+
+type SimView = 'overview' | 'watch' | 'accounts' | 'holdings' | 'trades' | 'settings' | 'about' | 'backtest';
+
+const TABS: Array<{ view: SimView; label: string }> = [
+  { view: 'overview', label: '总览' },
+  { view: 'watch', label: '关注列表' },
+  { view: 'accounts', label: '账户' },
+  { view: 'holdings', label: '持仓' },
+  { view: 'trades', label: '交易记录' },
+  { view: 'settings', label: '设置' },
+  { view: 'about', label: '关于' },
+  { view: 'backtest', label: '回测' },
+];
 
 /** 接口报错时给大白话，不把英文报错原文甩给用户。 */
 function plainError(err: unknown): string {
@@ -14,37 +38,36 @@ function plainError(err: unknown): string {
   return /[\u4e00-\u9fff]/.test(raw) ? raw : '没连上服务器，或模拟盘数据暂时拿不到。请稍等一会儿再点「重试」。';
 }
 
-/** 账户中文名优先：后端给了 display_name 就用它，否则用 name。 */
-function accountDisplayName(a: Fork3SimOverview['accounts'][number]): string {
-  return a.display?.trim() || a.display_name?.trim() || a.name || '未命名账户';
-}
-const pnlOf = (a: { pnl?: number | null; profit?: number | null }) => a.pnl ?? a.profit ?? null;
-const pnlPctOf = (a: { pnl_pct?: number | null; profit_pct?: number | null }) => a.pnl_pct ?? a.profit_pct ?? null;
-
 const SimMethodsPage: React.FC = () => {
-  const [sim, setSim] = useState<Fork3SimOverview | null>(null);
+  const [sim, setSim] = useState<SimOverviewExt | null>(null);
   const [methods, setMethods] = useState<Fork3SimMethods | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [methodsError, setMethodsError] = useState<string | null>(null);
+  const [trade, setTrade] = useState<TradeDraft | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = searchParams.get('tab') === 'backtest' ? 'backtest' : 'accounts';
+
+  // 旧链接兼容：?tab=backtest 仍进回测；新链接用 ?view=，账户详情带 ?acc=
+  const rawView = searchParams.get('view') ?? (searchParams.get('tab') === 'backtest' ? 'backtest' : 'overview');
+  const view: SimView = TABS.some((t) => t.view === rawView) ? (rawView as SimView) : 'overview';
+  const accParam = searchParams.get('acc');
+
+  const go = useCallback((next: SimView, acc?: string) => {
+    const params: Record<string, string> = {};
+    if (next !== 'overview') params.view = next;
+    if (acc) params.acc = acc;
+    setSearchParams(params);
+  }, [setSearchParams]);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     setMethodsError(null);
     const [simResult, methodsResult] = await Promise.allSettled([fork3Api.getSimOverview(), fork3Api.getSimMethods()]);
-    if (simResult.status === 'fulfilled') {
-      setSim(simResult.value);
-    } else {
-      setError(plainError(simResult.reason));
-    }
-    if (methodsResult.status === 'fulfilled') {
-      setMethods(methodsResult.value);
-    } else {
-      setMethodsError(plainError(methodsResult.reason));
-    }
+    if (simResult.status === 'fulfilled') setSim(simResult.value as SimOverviewExt);
+    else setError(plainError(simResult.reason));
+    if (methodsResult.status === 'fulfilled') setMethods(methodsResult.value);
+    else setMethodsError(plainError(methodsResult.reason));
     setLoading(false);
   }, []);
 
@@ -52,7 +75,7 @@ const SimMethodsPage: React.FC = () => {
     let cancelled = false;
     Promise.allSettled([fork3Api.getSimOverview(), fork3Api.getSimMethods()]).then(([simResult, methodsResult]) => {
       if (cancelled) return;
-      if (simResult.status === 'fulfilled') setSim(simResult.value);
+      if (simResult.status === 'fulfilled') setSim(simResult.value as SimOverviewExt);
       else setError(plainError(simResult.reason));
       if (methodsResult.status === 'fulfilled') setMethods(methodsResult.value);
       else setMethodsError(plainError(methodsResult.reason));
@@ -61,182 +84,88 @@ const SimMethodsPage: React.FC = () => {
     return () => { cancelled = true; };
   }, []);
 
-  const accounts = useMemo(
-    () => (Array.isArray(sim?.accounts) ? sim.accounts : []),
-    [sim],
-  );
-  const sortedAccounts = useMemo(
-    () => [...accounts].sort((a, b) => (pnlOf(b) ?? -Infinity) - (pnlOf(a) ?? -Infinity)),
-    [accounts],
-  );
-
-  const candidatesByMethod = useMemo(() => {
-    const groups = new Map<string, Fork3SimMethods['candidates']>();
-    for (const c of (Array.isArray(methods?.candidates) ? methods.candidates : [])) {
-      const list = groups.get(c.method) ?? [];
-      list.push(c);
-      groups.set(c.method, list);
-    }
-    return [...groups.entries()];
-  }, [methods]);
-
-  const gate = methods?.gate ?? null;
+  const accounts = useMemo(() => (Array.isArray(sim?.accounts) ? sim.accounts : []), [sim]);
+  const detailIdx = accParam ? accounts.findIndex((a, i) => accountKey(a, i) === accParam) : -1;
+  const openAccount = useCallback((a: SimAccount) => {
+    const idx = accounts.indexOf(a);
+    go('accounts', accountKey(a, idx >= 0 ? idx : 0));
+  }, [accounts, go]);
 
   return (
     <AppPage>
-      <div className="flex flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4">
         <PageHeader
           title="模拟盘"
-          description="模拟 · 不是真钱。每个账户是一套选股方法的实盘验证，先看本金、现值和赚亏金额；回测在第二个页签。"
-          actions={<Button onClick={() => void load()} disabled={loading}>刷新</Button>}
+          description="模拟 · 不是真钱。每个账户是一套选股方法的实盘验证，先看本金、现值和赚亏金额。"
+          actions={<Button variant="secondary" onClick={() => void load()} disabled={loading}>{loading ? '刷新中…' : '刷新'}</Button>}
         />
 
-        <div className="flex gap-1.5" role="tablist" aria-label="模拟盘页签">
-          <button type="button" role="tab" aria-selected={tab === 'accounts'} onClick={() => setSearchParams({})}
-            className={cn('min-h-10 flex-1 rounded-lg border px-3 py-2 text-sm sm:flex-none', tab === 'accounts' ? 'border-primary/50 bg-primary/15 font-medium text-primary' : 'border-border/70 text-secondary-text')}>
-            账户总览
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'backtest'} onClick={() => setSearchParams({ tab: 'backtest' })}
-            className={cn('min-h-10 flex-1 rounded-lg border px-3 py-2 text-sm sm:flex-none', tab === 'backtest' ? 'border-primary/50 bg-primary/15 font-medium text-primary' : 'border-border/70 text-secondary-text')}>
-            回测（方法验证）
-          </button>
+        {/* 账本顶栏：七个页签横过来，右边 ＋买入；手机自动换行，无横滑 */}
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="tablist" aria-label="模拟盘页签">
+          {TABS.map((t) => (
+            <button
+              key={t.view} type="button" role="tab" aria-selected={view === t.view}
+              onClick={() => go(t.view)}
+              className={cn(
+                'min-h-10 rounded-lg border px-3 py-2 text-sm',
+                view === t.view
+                  ? 'border-primary/50 bg-primary/15 font-medium text-primary'
+                  : 'border-border/70 text-secondary-text',
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+          <Button className="ml-auto" onClick={() => setTrade({ side: 'BUY' })}>＋ 买入</Button>
         </div>
 
-        {tab === 'backtest' ? (
+        {view === 'backtest' ? (
           <BacktestPage />
         ) : (
-        <>
-        {loading && !sim && !methods ? <Loading label="正在加载模拟盘…" /> : null}
-
-        {error && !sim ? (
-          <EmptyState title="模拟盘没加载出来" description={error} action={<Button onClick={() => void load()}>重试</Button>} />
-        ) : null}
-        {error && sim ? <InlineAlert variant="warning" title="刷新失败，仍显示上次数据" message={error} /> : null}
-
-        {sim?.error ? (
-          <InlineAlert
-            variant="warning"
-            title="模拟盘账本暂时连不上"
-            message="下面显示的数据可能不完整，请稍后点右上角「刷新」再看。"
-          />
-        ) : null}
-
-        {sim ? (
           <>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <div className="rounded-2xl border border-border/60 bg-card/50 p-3.5 sm:p-4">
-                <p className="text-xs text-secondary-text">总本金</p>
-                <p className="mt-1 num text-3xl font-semibold text-foreground">{fmtMoney(sim.total.principal)}</p>
-              </div>
-              <div className="rounded-2xl border border-border/60 bg-card/50 p-3.5 sm:p-4">
-                <p className="text-xs text-secondary-text">总现值</p>
-                <p className="mt-1 num text-3xl font-semibold text-foreground">{fmtMoney(sim.total.equity)}</p>
-              </div>
-              <div className="rounded-2xl border border-border/60 bg-card/50 p-3.5 sm:p-4">
-                <p className="text-xs text-secondary-text">总盈亏</p>
-                <p className={cn('mt-1 num text-3xl font-semibold', toneClass(pnlOf(sim.total)))}>{fmtSigned(pnlOf(sim.total))}</p>
-              </div>
-              <div className="rounded-2xl border border-border/60 bg-card/50 p-3.5 sm:p-4">
-                <p className="text-xs text-secondary-text">总盈亏率（参考）</p>
-                <p className={cn('mt-1 num text-3xl font-semibold', toneClass(pnlPctOf(sim.total)))}>{fmtPct(pnlPctOf(sim.total))}</p>
-                <p className="text-xs text-secondary-text">先看左边赚亏了多少元</p>
-              </div>
-            </div>
+            {loading && !sim && !methods ? <Loading label="正在加载模拟盘…" /> : null}
 
-            <SectionCard title="全部模拟账户" subtitle={`共 ${accounts.length} 个账户，按赚亏金额从高到低排 · 模拟，不是真钱`}>
-              {sortedAccounts.length === 0 ? <EmptyLine text="暂无模拟账户数据。账本里有模拟账户后，这里会列出每个账户的本金、现值和盈亏。" /> : (
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                  {sortedAccounts.map((a, idx) => (
-                    <article key={String(a.id ?? `${a.name}-${idx}`)} className="rounded-xl border border-purple/25 bg-card/50 p-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="min-w-0 truncate font-medium text-foreground">{accountDisplayName(a)}</h3>
-                        <Badge variant="history">模拟</Badge>
-                      </div>
-                      <p className={cn('num mt-2 text-2xl font-semibold', toneClass(pnlOf(a)))}>{fmtSigned(pnlOf(a))} <span className="text-xs font-normal text-secondary-text">元（{fmtPct(pnlPctOf(a))}）</span></p>
-                      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs text-secondary-text">
-                        <div className="flex justify-between gap-2"><span>本金</span><span className="num text-foreground">{fmtMoney(a.principal)}</span></div>
-                        <div className="flex justify-between gap-2"><span>现值</span><span className="num text-foreground">{fmtMoney(a.equity)}</span></div>
-                        <div className="flex justify-between gap-2"><span>现金</span><span className="num text-foreground">{fmtMoney(a.cash)}</span></div>
-                        <div className="flex justify-between gap-2"><span>股票市值</span><span className="num text-foreground">{fmtMoney(a.market_value)}</span></div>
-                        {a.positions_count != null ? <div className="flex justify-between gap-2"><span>持仓</span><span className="num text-foreground">{fmtNum(a.positions_count, 0)} 只</span></div> : null}
-                        {a.status ? <div className="flex justify-between gap-2"><span>状态</span><span className="text-foreground">{{ active: '运行中', paused: '已暂停', stopped: '已停用', closed: '已关闭' }[a.status] ?? a.status}</span></div> : null}
-                      </dl>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </SectionCard>
+            {error && !sim ? (
+              <EmptyState title="模拟盘没加载出来" description={error} action={<Button onClick={() => void load()}>重试</Button>} />
+            ) : null}
+            {error && sim ? <InlineAlert variant="warning" title="刷新失败，仍显示上次数据" message={error} /> : null}
+            {sim?.error ? (
+              <InlineAlert
+                variant="warning"
+                title="模拟盘账本暂时连不上"
+                message="下面显示的数据可能不完整，请稍后点右上角「刷新」再看。"
+              />
+            ) : null}
+            {methodsError && !methods && (view === 'overview' || view === 'watch') ? (
+              <InlineAlert variant="warning" title="方法信号没加载出来" message={methodsError} />
+            ) : null}
+
+            {sim ? (
+              <>
+                {view === 'overview' ? (
+                  <SimOverview sim={sim} methods={methods} onOpenAccount={openAccount} />
+                ) : null}
+                {view === 'watch' ? <SimWatch methods={methods} onBuy={setTrade} /> : null}
+                {view === 'accounts' ? (
+                  detailIdx >= 0 ? (
+                    <SimAccountDetail
+                      account={accounts[detailIdx]} accountIdx={detailIdx}
+                      onBack={() => go('accounts')} onTrade={setTrade}
+                    />
+                  ) : (
+                    <SimAccounts accounts={accounts} onOpen={openAccount} />
+                  )
+                ) : null}
+                {view === 'holdings' ? <SimHoldings accounts={accounts} onSell={setTrade} /> : null}
+                {view === 'trades' ? <SimTrades accounts={accounts} /> : null}
+                {view === 'settings' ? <SimSettings sim={sim} onRefresh={() => void load()} loading={loading} /> : null}
+                {view === 'about' ? <SimAbout /> : null}
+              </>
+            ) : null}
           </>
-        ) : null}
-
-        {methodsError && !methods ? (
-          <EmptyState
-            title="方法候选没加载出来"
-            description={methodsError}
-            action={<Button onClick={() => void load()}>重试</Button>}
-          />
-        ) : null}
-
-        {methods ? (
-          <div className="grid items-start gap-4 xl:grid-cols-2">
-            <SectionCard title="趋势门" subtitle={methods.date ? `信号日期 ${methods.date}` : '指数与均线位置决定新方法是否开门'}>
-              {gate ? (
-                <div className="flex flex-col gap-2 text-sm">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={cn('inline-block h-3 w-3 rounded-full', gate.gate_open ? 'bg-success' : 'bg-danger')} aria-hidden="true" />
-                    <span className="font-medium text-foreground">{gate.gate_open ? '门开（可按方法信号操作）' : '门关（只观察，不新开仓）'}</span>
-                    <Badge variant={gate.gate_open ? 'success' : 'danger'}>{gate.gate_open ? '开' : '关'}</Badge>
-                  </div>
-                  <p className="text-secondary-text">
-                    {gate.index_name ?? '指数'}收盘 {fmtNum(gate.close)} 点 · 40 日均线 {fmtNum(gate.ma40)} · 60 日均线 {fmtNum(gate.ma60)}（站上均线才开门）
-                  </p>
-                  {gate.note ? <p className="text-secondary-text">{gate.note}</p> : null}
-                </div>
-              ) : <EmptyLine text="暂无趋势门数据" />}
-              {methods.b4b5 ? (
-                <div className="mt-4 grid grid-cols-3 gap-2 text-center sm:gap-4">
-                  <div className="rounded-xl border border-border/60 bg-card/50 p-3">
-                    <p className="text-xs text-secondary-text">B4/B5 买到了多少</p>
-                    <p className="mt-1 num text-2xl font-semibold text-foreground">{fmtRate(methods.b4b5.fill_rate)}</p>
-                  </div>
-                  <div className="rounded-xl border border-border/60 bg-card/50 p-3">
-                    <p className="text-xs text-secondary-text">成交后胜率</p>
-                    <p className="mt-1 num text-2xl font-semibold text-foreground">{fmtRate(methods.b4b5.win_rate)}</p>
-                  </div>
-                  <div className="rounded-xl border border-border/60 bg-card/50 p-3">
-                    <p className="text-xs text-secondary-text">已平仓</p>
-                    <p className="mt-1 num text-2xl font-semibold text-foreground">{fmtNum(methods.b4b5.closed_trades, 0)} 笔</p>
-                  </div>
-                </div>
-              ) : (
-                <p className="mt-3 text-xs text-secondary-text">B4/B5 两种打法暂无成交数据（还没买到过，或还没平仓）。</p>
-              )}
-            </SectionCard>
-
-            <SectionCard title="方法候选" subtitle="各方法当日候选名单（只展示，不自动下单）">
-              {candidatesByMethod.length === 0 ? <EmptyLine text="今天各方法暂无候选股票（门关时本来就不选股）。" /> : (
-                <div className="flex flex-col gap-4">
-                  {candidatesByMethod.map(([method, list]) => (
-                    <div key={method} className="rounded-xl border border-border/60 bg-card/50 p-3">
-                      <p className="text-sm font-medium text-foreground">{method}<span className="ml-2 text-xs font-normal text-secondary-text">{list.length} 只</span></p>
-                      <ul className="mt-1.5 flex flex-col gap-1 text-sm">
-                        {list.map((c, idx) => (
-                          <li key={`${c.code}-${idx}`} className="flex flex-wrap gap-x-2">
-                            <span className="text-foreground">{c.name ?? c.code}</span>
-                            <span className="text-xs text-secondary-text">{c.code}</span>
-                            {c.note ? <span className="text-xs text-secondary-text">{c.note}</span> : null}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </SectionCard>
-          </div>
-        ) : null}
-        </>
         )}
+
+        {trade ? <TradeModal draft={trade} accounts={accounts} onClose={() => setTrade(null)} onDone={() => void load()} /> : null}
       </div>
     </AppPage>
   );

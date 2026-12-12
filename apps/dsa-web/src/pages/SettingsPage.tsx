@@ -46,7 +46,8 @@ import type {
   SystemConfigUpdateItem,
 } from '../types/systemConfig';
 import type { UiLanguage, UiTextKey } from '../i18n/uiText';
-import { SecuritySections } from './fork3/SecurityPage';
+import { HoldingPlansSection, HomeSettingSection, SecuritySections } from './fork3/SecurityPage';
+import { BarkConfig } from '../components/fork31/BarkConfig';
 import { ThemeToggle } from '../components/theme/ThemeToggle';
 import { NotifyChannels } from '../components/fork31/NotifyChannels';
 import TokenUsagePage from './TokenUsagePage';
@@ -1642,6 +1643,13 @@ const SettingsPage: React.FC = () => {
         ) : null}
       </div>
 
+      {/* fork33 设置首屏：最常用的三样放最上面，不用先打开「安全与 API」 */}
+      <section id="quick-settings" className="mb-4 flex flex-col gap-4">
+        <HomeSettingSection />
+        <HoldingPlansSection />
+        <BarkConfig />
+      </section>
+
       {loadError ? (
         <ApiErrorAlert
           error={loadError}
@@ -1655,7 +1663,7 @@ const SettingsPage: React.FC = () => {
         <section id="security" className="mb-4 space-y-3">
           <div>
             <h2 className="text-base font-semibold text-foreground">安全与 API</h2>
-            <p className="mt-0.5 text-xs text-muted-text">API 密钥、Authenticator 二次验证、默认首页与持仓计划都在这里维护。</p>
+            <p className="mt-0.5 text-xs text-muted-text">这里只管 API 密钥和 Authenticator 二次验证；默认首页、持仓计划、Bark 在上面首屏。</p>
           </div>
           <SecuritySections />
         </section>

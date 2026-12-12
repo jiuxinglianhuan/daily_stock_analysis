@@ -31,6 +31,7 @@ const DataCenterPage = lazy(() => import('./pages/DataCenterPage'));
 const OverviewPage = lazy(() => import('./pages/fork3/OverviewPage'));
 const SimMethodsPage = lazy(() => import('./pages/fork3/SimMethodsPage'));
 const AiComparePage = lazy(() => import('./pages/fork3/AiComparePage'));
+const ManualPage = lazy(() => import('./pages/fork3/ManualPage'));
 
 /**
  * 根路径按 fork3 设置决定渲染总览页还是原首页。
@@ -126,6 +127,7 @@ const routeChildren = [
   { path: '/alerts', element: <AlertsPage /> },
   { path: '/chat', element: <ChatPage /> },
   { path: '/data', element: <DataCenterPage /> },
+  { path: '/manual', element: <ManualPage /> },
   { path: '/settings', element: <SettingsPage /> },
   // 旧入口收纳重定向（B 版信息架构）：安全与 API、回测、用量不再占独立导航
   { path: '/security', element: <Navigate to="/settings#security" replace /> },

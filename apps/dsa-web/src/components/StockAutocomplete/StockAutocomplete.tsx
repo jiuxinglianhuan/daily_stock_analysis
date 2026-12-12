@@ -51,7 +51,7 @@ function FallbackInput({
   className,
 }: StockAutocompleteProps) {
   const { language } = useUiLanguage();
-  const resolvedPlaceholder = placeholder ?? (language === 'en' ? 'Enter stock code or name' : '输入股票代码或名称');
+  const resolvedPlaceholder = placeholder ?? (language === 'en' ? 'Enter stock code or name' : '股票代码 / 中文名 / 拼音首字母，如 zwgx');
 
   return (
     <input
@@ -116,7 +116,7 @@ function StockAutocompleteInner({
   className,
 }: StockAutocompleteProps) {
   const { language } = useUiLanguage();
-  const resolvedPlaceholder = placeholder ?? (language === 'en' ? 'Enter stock code or name' : '输入股票代码或名称');
+  const resolvedPlaceholder = placeholder ?? (language === 'en' ? 'Enter stock code or name' : '股票代码 / 中文名 / 拼音首字母，如 zwgx');
   const { index, loading, fallback } = useStockIndex();
   const {
     // query,

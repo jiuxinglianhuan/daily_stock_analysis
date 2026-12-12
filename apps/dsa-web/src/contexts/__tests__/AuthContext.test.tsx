@@ -356,8 +356,8 @@ describe('AuthContext', () => {
     fireEvent.click(screen.getByRole('button', { name: 'login-right' }));
 
     expect(login).toHaveBeenCalledTimes(2);
-    expect(login).toHaveBeenNthCalledWith(1, 'wrong-pass', undefined);
-    expect(login).toHaveBeenNthCalledWith(2, 'right-pass', undefined);
+    expect(login).toHaveBeenNthCalledWith(1, 'wrong-pass', undefined, undefined, true);
+    expect(login).toHaveBeenNthCalledWith(2, 'right-pass', undefined, undefined, true);
 
     await act(async () => {
       resolveSecondLogin();

@@ -192,7 +192,7 @@ export const ScreeningResultsToolbar: React.FC<{
               key={key}
               type="button"
               disabled={isZero}
-              title={isZero ? '这一档暂时没有候选' : undefined}
+              aria-label={isZero ? `${label}，这一档暂时没有候选` : undefined}
               aria-pressed={riskFilter === key}
               onClick={() => onRiskFilterChange(key)}
               className={`min-h-9 rounded-lg border px-2.5 py-1 text-xs transition-colors ${

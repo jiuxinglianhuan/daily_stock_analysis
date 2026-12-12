@@ -61,7 +61,7 @@ describe('Shell', () => {
     fireEvent.click(within(bottom).getByRole('button', { name: '更多' }));
     const menu = screen.getByRole('menu', { name: '更多菜单' });
     expect(within(menu).getAllByRole('menuitem').map((l) => l.getAttribute('href') ?? l.getAttribute('aria-label')))
-      .toEqual(['/ai-compare', '/alerts', '/chat', '/data', '/settings', '退出登录']);
+      .toEqual(['/ai-compare', '/alerts', '/chat', '/data', '/manual', '/settings', '退出登录']);
     expect(within(menu).getByRole('menuitem', { name: '告警' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: '刷新页面' })).toBeInTheDocument();
   });

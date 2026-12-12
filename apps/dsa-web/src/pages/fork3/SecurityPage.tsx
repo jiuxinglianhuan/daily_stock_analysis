@@ -16,6 +16,7 @@ import {
 } from '../../components/common';
 import { EmptyLine, SectionCard } from './shared';
 import { errorMessage, fmtDateTimeZh } from './format';
+import { StockSearchField } from '../../components/fork31/StockSearchField';
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -416,7 +417,7 @@ const TrustedDevices: React.FC = () => {
 
 /* ---------------- 默认首页 ---------------- */
 
-const HomeSettingSection: React.FC = () => {
+export const HomeSettingSection: React.FC = () => {
   const [value, setValue] = useState<Fork3DefaultHome | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -465,11 +466,12 @@ const HomeSettingSection: React.FC = () => {
 /* ---------------- 持仓计划 ---------------- */
 
 type TriggerDraft = { label: string; price_low: string; price_high: string };
-type PlanDraft = { code: string; core_shares: string; active_shares: string; note: string; triggers: TriggerDraft[] };
+type PlanDraft = { code: string; name: string; core_shares: string; active_shares: string; note: string; triggers: TriggerDraft[] };
 
 function toDraft(plan: Fork3HoldingPlan): PlanDraft {
   return {
     code: plan.code,
+    name: plan.name ?? '',
     core_shares: plan.core_shares === null ? '' : String(plan.core_shares),
     active_shares: plan.active_shares === null ? '' : String(plan.active_shares),
     note: plan.note ?? '',
@@ -531,7 +533,13 @@ const PlanEditor: React.FC<{ initial: PlanDraft; onSaved: () => void }> = ({ ini
       {error ? <InlineAlert variant="danger" title="保存失败" message={error} className="mb-3" /> : null}
       {notice ? <InlineAlert variant="success" message={notice} className="mb-3" /> : null}
       <div className="grid gap-3 sm:grid-cols-3">
-        <Input label="股票代码" placeholder="例如 000657" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} />
+        <StockSearchField
+          label="股票（代码 / 中文名 / 拼音首字母）"
+          value={draft.code}
+          name={draft.name || null}
+          onChange={(value) => setDraft({ ...draft, code: value, name: '' })}
+          onSelect={(code, name) => setDraft({ ...draft, code, name: name ?? '' })}
+        />
         <Input label="核心仓股数" inputMode="numeric" value={draft.core_shares} onChange={(e) => setDraft({ ...draft, core_shares: e.target.value })} />
         <Input label="活动仓股数" inputMode="numeric" value={draft.active_shares} onChange={(e) => setDraft({ ...draft, active_shares: e.target.value })} />
       </div>
@@ -574,7 +582,7 @@ const PlanEditor: React.FC<{ initial: PlanDraft; onSaved: () => void }> = ({ ini
   );
 };
 
-const HoldingPlansSection: React.FC = () => {
+export const HoldingPlansSection: React.FC = () => {
   const [plans, setPlans] = useState<Fork3HoldingPlan[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
@@ -605,7 +613,7 @@ const HoldingPlansSection: React.FC = () => {
       <div className="flex flex-col gap-3">
         {showNew ? (
           <PlanEditor
-            initial={{ code: '', core_shares: '', active_shares: '', note: '', triggers: [{ label: '', price_low: '', price_high: '' }] }}
+            initial={{ code: '', name: '', core_shares: '', active_shares: '', note: '', triggers: [{ label: '', price_low: '', price_high: '' }] }}
             onSaved={() => { setShowNew(false); setReloadKey((k) => k + 1); }}
           />
         ) : null}
@@ -623,8 +631,6 @@ export const SecuritySections: React.FC = () => (
   <div className="flex flex-col gap-4">
     <ApiKeysSection />
     <TotpSection />
-    <HomeSettingSection />
-    <HoldingPlansSection />
   </div>
 );
 
@@ -633,7 +639,7 @@ const SecurityPage: React.FC = () => (
     <div className="flex flex-col gap-4">
       <PageHeader
         title="安全与 API"
-        description="API 密钥、Authenticator 二次验证、默认首页与持仓计划都在这里维护（也可在「设置」页里打开）。"
+        description="这里只管 API 密钥和 Authenticator 二次验证。默认首页、持仓计划和 Bark 推送在「设置」页首屏。"
       />
       <SecuritySections />
     </div>

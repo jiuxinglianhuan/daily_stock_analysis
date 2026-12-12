@@ -23,7 +23,7 @@ fork3 把本 fork 打磨成自有股票工作台：全面 API、数据喂入、�
 | GET/POST | /ledger、/ledger/claude-view、/ledger/settle | 判断对照账本 |
 | GET/PUT | /holdings/plans、/holdings/plan | 做 T 计划触发点 |
 | GET/POST | /announcements、/announcements/poll | 公告监控 |
-| GET | /sim/overview、/sim/methods | 模拟盘（只读代理账本）/方法信号 |
+| GET/POST | /sim/overview、/sim/methods、/sim/trades、/sim/watchlist | 模拟盘代理账本（总览/方法信号/流水/关注详情/买卖记账） |
 | GET | /completeness/{day} | 数据完整度矩阵 |
 | GET | /reports/{day}/summary、/market-review/{day} | 结构化摘要 |
 | GET/PUT | /watchlist | 自选股 |
@@ -50,7 +50,7 @@ peer_snapshot / method_signals。同 type+code+date 后写覆盖先写。
 ## 配置（.env）
 
 - `BARK_URL` / `BARK_KEY`：公告推送（全推，重要公告加标记）；不配置只入库。
-- `SIM_LEDGER_BASE_URL` / `SIM_LEDGER_API_KEY`：模拟盘账本只读代理。
+- `SIM_LEDGER_BASE_URL` / `SIM_LEDGER_API_KEY`：模拟盘账本代理（读总览/流水/关注，写模拟买卖）。
 - `FORK3_ANNOUNCE_POLL_ENABLED` / `FORK3_ANNOUNCE_POLL_MINUTES`：公告轮询开关与间隔。
 - `NEWSNOW_BASE_URL`：NewsNow 深接（cls-hot + toutiao）。
 
@@ -124,3 +124,29 @@ AI 对照内嵌信号池不再重复大标题；持仓「统计范围」冗余�
 name 字段提供（静态代码映射 → 股票索引，含 sz000657/000657.SZ 写法，
 中钨高新 000657 必显），查不到只显示代码，不再显示「名称未提供」；
 账户列表新增 kind（real/sim）字段供录入默认选真实账户。
+
+## fork33 线3：AI 对照记分牌 / 设置首屏 / Bark / 股票搜索 / 说明书（本地批，未推送）
+
+AI 对照改记分牌：DSA 与 Muse 各对几次、错几次与命中率，最近五条平铺，
+全部记录按股票折叠；判断文字人话化（`["观望"]` 这类 JSON 写法不直出），
+空状态说明何时会有数据。设置页首屏放默认首页、持仓计划（带中文名）与
+Bark 配置，安全与 API 只管密钥与二次验证。Bark 配置入口填服务器地址
+（只到域名）+ 设备密钥，后端写入 `.env`（`BARK_URL`/`BARK_KEY`）并立即
+生效；密钥只写不读，接口 `GET /api/v1/fork3/notify/bark` 只回是否已配置
+与服务器地址，保存 `PUT` 仅限网页会话，留空密钥沿用已保存的。全站股票
+搜索统一组件 `StockSearchField`：代码 / 中文名 / 拼音首字母（如 zwgx→
+中钨高新，数据源为站内股票名录含拼音首字母），已接入告警表单与持仓计划
+录入，原有自动完成输入框占位文案同步提示拼音首字母。新增说明书页
+`/manual`（侧边栏工具组 + 手机「更多」）：每页干嘛、指标解释、每天看哪
+几眼、Bark 配置步骤。
+
+## fork33 整合收尾
+
+模拟盘照自研账本搬（顶栏五卡/曲线/分组/排行榜）并补齐后端透传：
+账本已有 today_change、snapshots、groups、每户 trades/closed_trades/
+win_rate 全部透传；新增 GET /api/v1/fork3/sim/trades（流水）、
+GET /sim/watchlist（14:30 关注详情：理由/买入区间/卖出与止损计划）、
+POST /sim/trades（模拟买卖记账，代理账本自动扣现金算费率，失败如实
+报错）。剩余缺口：关注日K/分时图、账本设置（费率/行情源/备份）。
+持仓录入（交易/公司行为）套用 StockSearchField，代码/中文名/拼音
+首字母都能搜。VERSION v3.36.0-fork33。

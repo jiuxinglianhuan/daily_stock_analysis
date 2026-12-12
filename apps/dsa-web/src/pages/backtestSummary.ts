@@ -3,6 +3,29 @@ import type { BacktestResultItem, PerformanceMetrics } from '../types/backtest';
 /** 样本少于这个数（或只有 1 天）时，页面必须提示不能下结论。 */
 export const MIN_CONCLUSIVE_SAMPLES = 20;
 
+/**
+ * 股票代码归一化（去重/分组键）：000831.SZ、SZ000831、000831 是同一只股；
+ * 1810.HK 与 HK01810 同一只；7203.T 等海外后缀保留。与后端
+ * BacktestEngine._normalize_code_key 口径一致。
+ */
+export function normalizeBacktestCodeKey(code: string | null | undefined): string {
+  const raw = (code ?? '').trim().toUpperCase();
+  if (!raw) return '';
+  const hkPrefix = /^HK\.?0*(\d{1,5})$/.exec(raw);
+  if (hkPrefix) return `HK${hkPrefix[1].padStart(5, '0')}`;
+  const dotted = /^([A-Z]+)\.(\d+)$/.exec(raw);
+  if (dotted && ['SH', 'SS', 'SZ', 'BJ'].includes(dotted[1])) return dotted[2];
+  const suffixed = /^(\d+)\.([A-Z]+)$/.exec(raw);
+  if (suffixed) {
+    if (['SH', 'SS', 'SZ', 'BJ'].includes(suffixed[2])) return suffixed[1];
+    if (suffixed[2] === 'HK') return `HK${suffixed[1].padStart(5, '0')}`;
+    return raw;
+  }
+  const prefixed = /^(SH|SS|SZ|BJ)(\d{5,6})$/.exec(raw);
+  if (prefixed) return prefixed[2];
+  return raw;
+}
+
 export interface DedupedRow {
   row: BacktestResultItem;
   /** 被合并掉的同股同日同判断重复条数（不含保留的这一条）。 */
@@ -21,7 +44,7 @@ export function dedupeBacktestRows(rows: BacktestResultItem[]): { rows: DedupedR
   rows.forEach((row, idx) => {
     const advice = (row.operationAdvice || row.actionLabel || row.action || '').trim();
     const key = row.code && row.analysisDate
-      ? `${row.code.toUpperCase()}|${row.analysisDate}|${row.evalWindowDays}|${advice}`
+      ? `${normalizeBacktestCodeKey(row.code)}|${row.analysisDate}|${row.evalWindowDays}|${advice}`
       : `__row__|${idx}`;
     const existing = kept.get(key);
     if (!existing) {
@@ -50,6 +73,8 @@ export interface GroupSummary {
   winCount: number;
   lossCount: number;
   neutralCount: number;
+  /** outcome 不是赢/输/中性的条数；win+loss+neutral+other 必须等于 sampleCount。 */
+  otherCount: number;
   avgStockReturnPct: number | null;
 }
 
@@ -85,6 +110,7 @@ function summarizeGroups(
         winCount: group.rows.filter((r) => r.outcome === 'win').length,
         lossCount: group.rows.filter((r) => r.outcome === 'loss').length,
         neutralCount: group.rows.filter((r) => r.outcome === 'neutral').length,
+        otherCount: group.rows.filter((r) => !['win', 'loss', 'neutral'].includes(r.outcome ?? '')).length,
         avgStockReturnPct: avg(group.rows.map((r) => r.actualReturnPct ?? r.stockReturnPct)),
       };
     })
@@ -93,11 +119,14 @@ function summarizeGroups(
 
 /** 按股票汇总（本页去重后的样本）。 */
 export function summarizeByStock(rows: BacktestResultItem[]): GroupSummary[] {
-  return summarizeGroups(rows, (row) => ({
-    key: row.code,
-    label: row.stockName?.trim() || row.code,
-    sublabel: row.stockName?.trim() ? row.code : undefined,
-  }));
+  return summarizeGroups(rows, (row) => {
+    const codeKey = normalizeBacktestCodeKey(row.code) || row.code;
+    return {
+      key: codeKey,
+      label: row.stockName?.trim() || codeKey,
+      sublabel: row.stockName?.trim() ? codeKey : undefined,
+    };
+  });
 }
 
 /** 按判断类型汇总：DSA 回测没有「选股方法」维度，最接近的是操作建议。 */

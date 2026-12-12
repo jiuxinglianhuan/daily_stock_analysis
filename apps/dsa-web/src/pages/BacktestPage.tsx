@@ -70,6 +70,7 @@ function phaseLabel(row: BacktestResultItem, language: UiLanguage): string {
 function normalizeBacktestCode(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
+  // 查询传参保持原样（后端认 000831.SZ 等变体）；去重/分组才做同股归一化。
   return trimmed.toUpperCase();
 }
 
@@ -213,7 +214,7 @@ function phaseBreakdownText(metrics: PerformanceMetrics, language: UiLanguage): 
 
 function fmtAvgReturn(value: number | null | undefined, longCount?: number): string {
   if (value == null || !Number.isFinite(value)) return '暂无数据';
-  if (value === 0 && longCount === 0) return '0.0%（全是观望，未模拟买入）';
+  if (value === 0 && longCount === 0) return '0.0%（全是观望，未模拟买入；下面的赢/输是方向判对判错，不是真赚亏）';
   if (Math.abs(value) < 0.05) return `约 0%（实际 ${value.toFixed(2)}%，涨跌抵消）`;
   return pct(value);
 }
@@ -239,10 +240,24 @@ const PerformanceCard: React.FC<{ metrics: PerformanceMetrics; title: string; la
         </span>
       </div>
       <p className="text-xs text-secondary-text">
-        其中赚钱 <span className="font-mono text-success">{metrics.winCount}</span> 次、
-        亏钱 <span className="font-mono text-danger">{metrics.lossCount}</span> 次、
-        没涨没跌 <span className="font-mono text-warning">{metrics.neutralCount}</span> 次。
+        已检验 {metrics.completedCount} 次里：方向判对（赢） <span className="font-mono text-success">{metrics.winCount}</span> 次、
+        判错（输） <span className="font-mono text-danger">{metrics.lossCount}</span> 次、
+        中性 <span className="font-mono text-warning">{metrics.neutralCount}</span> 次
+        {metrics.completedCount - metrics.winCount - metrics.lossCount - metrics.neutralCount > 0
+          ? `、未判定 ${metrics.completedCount - metrics.winCount - metrics.lossCount - metrics.neutralCount} 次`
+          : ''}
+        。赢/输只看方向对不对，不等于真赚亏
+        {metrics.longCount === 0 && metrics.completedCount > 0 ? '（这批全是观望、没模拟买入，所以平均收益是 0）' : ''}。
       </p>
+      {metrics.totalEvaluations > metrics.completedCount ? (
+        <p className="text-xs text-muted-text">
+          另有 {metrics.totalEvaluations - metrics.completedCount} 条没完成检验
+          {metrics.insufficientCount > 0 ? `（其中数据不足 ${metrics.insufficientCount} 条` : ''}
+          {metrics.insufficientCount > 0 && metrics.totalEvaluations - metrics.completedCount - metrics.insufficientCount > 0
+            ? `、其他 ${metrics.totalEvaluations - metrics.completedCount - metrics.insufficientCount} 条）`
+            : metrics.insufficientCount > 0 ? '）' : ''}，不进上面的赢输统计。
+        </p>
+      ) : null}
       <details className="mt-2 border-t border-white/10 pt-2">
         <summary className="cursor-pointer text-xs font-medium text-secondary-text hover:text-foreground">
           展开详情：止损止盈等专业指标（平时不用看）
@@ -339,7 +354,7 @@ const GroupSummaryCards: React.FC<{ title: string; groups: GroupSummary[] }> = (
               样本 {g.sampleCount} 条 · 方向命中 {g.directionHits}/{g.directionJudged}
               {g.directionHitRatePct != null ? `（${g.directionHitRatePct.toFixed(1)}%）` : '（无明确方向结论）'}
               <br />
-              赢 {g.winCount} · 输 {g.lossCount} · 中性 {g.neutralCount} · 平均涨跌 {g.avgStockReturnPct == null ? '暂无数据' : fmtSignedPct(g.avgStockReturnPct)}
+              赢 {g.winCount} · 输 {g.lossCount} · 中性 {g.neutralCount}{g.otherCount > 0 ? ` · 未判定 ${g.otherCount}` : ''} · 平均涨跌 {g.avgStockReturnPct == null ? '暂无数据' : fmtSignedPct(g.avgStockReturnPct)}
             </p>
           </div>
         ))}
@@ -449,12 +464,13 @@ const BacktestPage: React.FC = () => {
   );
 
   const outcomeCounts = useMemo(() => {
-    const counts = { all: dedupedRows.length, win: 0, loss: 0, neutral: 0 };
+    const counts = { all: dedupedRows.length, win: 0, loss: 0, neutral: 0, unclassified: 0 };
     for (const row of dedupedRows) {
       const bucket = classifySimulatedPnl(row);
       if (bucket === 'win') counts.win += 1;
       else if (bucket === 'loss') counts.loss += 1;
       else if (bucket === 'neutral') counts.neutral += 1;
+      else counts.unclassified += 1;
     }
     return counts;
   }, [dedupedRows]);
@@ -993,7 +1009,8 @@ const BacktestPage: React.FC = () => {
                     </button>
                   ))}
                   <span className="ml-1 font-mono text-[11px] text-muted-text">
-                    ({outcomeCounts.win}/{outcomeCounts.loss}/{outcomeCounts.neutral})
+                    本页 {outcomeCounts.all} 条：赢 {outcomeCounts.win} / 输 {outcomeCounts.loss} / 中性 {outcomeCounts.neutral}
+                    {outcomeCounts.unclassified > 0 ? ` / 未模拟 ${outcomeCounts.unclassified}` : ''}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">

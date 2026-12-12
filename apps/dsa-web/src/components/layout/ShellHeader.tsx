@@ -25,6 +25,7 @@ const TITLES: Record<string, { title: UiTextKey; description: UiTextKey }> = {
   '/data': { title: 'layout.route.dataCenter.title', description: 'layout.route.dataCenter.description' },
   '/usage': { title: 'layout.route.usage.title', description: 'layout.route.usage.description' },
   '/settings': { title: 'layout.route.settings.title', description: 'layout.route.settings.description' },
+  '/manual': { title: 'layout.route.manual.title', description: 'layout.route.manual.description' },
 };
 
 export const ShellHeader: React.FC<ShellHeaderProps> = ({

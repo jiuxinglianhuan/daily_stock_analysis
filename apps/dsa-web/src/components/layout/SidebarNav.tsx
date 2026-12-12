@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, Bell, BriefcaseBusiness, Database, LayoutDashboard, LogOut, MessageSquareQuote, Search, Settings2, Wallet } from 'lucide-react';
+import { Activity, Bell, BookOpen, BriefcaseBusiness, Database, LayoutDashboard, LogOut, MessageSquareQuote, Search, Settings2, Wallet } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAgentChatStore } from '../../stores/agentChatStore';
@@ -38,6 +38,7 @@ const MAIN_ITEMS: NavItem[] = [
 const TOOL_ITEMS: NavItem[] = [
   { key: 'chat', labelKey: 'layout.nav.chat', to: '/chat', icon: MessageSquareQuote, badge: 'completion' },
   { key: 'data', labelKey: 'layout.nav.dataCenter', to: '/data', icon: Database },
+  { key: 'manual', labelKey: 'layout.nav.manual', to: '/manual', icon: BookOpen },
   { key: 'settings', labelKey: 'layout.nav.settings', to: '/settings', icon: Settings2 },
 ];
 

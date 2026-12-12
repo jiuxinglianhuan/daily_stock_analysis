@@ -48,3 +48,36 @@ export function fmtDateTimeZh(value: string | null | undefined): string {
     month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
   });
 }
+
+/** 判断文字人话化：'["观望"]' / '{"verdict":"偏多"}' / '["偏多","注意量能"]' 都变成正常句子。 */
+export function humanizeVerdict(raw: string | null | undefined): string {
+  const text = String(raw ?? '').trim();
+  if (!text) return '没给出判断';
+  const fromValue = (value: unknown): string => {
+    if (typeof value === 'string') return value.trim();
+    if (Array.isArray(value)) return value.map(fromValue).filter(Boolean).join('；');
+    if (value && typeof value === 'object') {
+      const record = value as Record<string, unknown>;
+      for (const key of ['verdict', 'view', 'direction', 'label', 'text', 'summary']) {
+        const picked = fromValue(record[key]);
+        if (picked) return picked;
+      }
+      return Object.values(record).map(fromValue).filter(Boolean).join('；');
+    }
+    return '';
+  };
+  if (text.startsWith('[') || text.startsWith('{')) {
+    try {
+      const parsed = fromValue(JSON.parse(text) as unknown);
+      if (parsed) return parsed;
+    } catch {
+      // 不是合法 JSON 就走下面的去符号兜底
+    }
+  }
+  const cleaned = text
+    .replace(/[[\]{}"]/g, '')
+    .replace(/\s*,\s*/g, '；')
+    .trim();
+  return cleaned || '没给出判断';
+}
+

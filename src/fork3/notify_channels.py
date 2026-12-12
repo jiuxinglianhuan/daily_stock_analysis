@@ -180,12 +180,12 @@ def test_notify_channel(channel: str) -> dict:
     label = _CHANNEL_LABELS[channel]
     if not _configured(channel):
         hints = {
-            "bark": "请在 .env 配置 BARK_URL 与 BARK_KEY",
+            "bark": "请到「设置」页的 Bark 配置里填服务器地址和设备密钥",
             "email": "请在 .env 配置 EMAIL_SENDER 与 EMAIL_PASSWORD（授权码）",
             "pushplus": "请在 .env 配置 PUSHPLUS_TOKEN",
         }
         return {"ok": False, "channel": channel,
-                "error": f"{label} 尚未配置：{hints[channel]}，配置后重启再测试"}
+                "error": f"{label} 尚未配置：{hints[channel]}，填好保存后再点测试"}
     title = "DSA 通知测试"
     body = f"这是一条 {label} 测试通知，收到说明渠道通畅。"
     try:

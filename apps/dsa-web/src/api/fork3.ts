@@ -153,9 +153,51 @@ export type Fork3Overview = {
   newsnow: { sources: Array<{ id: string; name: string | null; count: number | null; error: string | null }> };
 };
 
+export type Fork3SimTrade = {
+  id?: number | string;
+  account?: string | null;
+  date?: string | null;
+  trade_date?: string | null;
+  code: string;
+  name?: string | null;
+  side: string;
+  price?: number | null;
+  shares?: number | null;
+  fee?: number | null;
+  amount?: number | null;
+};
+
+export type Fork3SimWatchItem = {
+  id?: number | string;
+  date?: string | null;
+  code: string;
+  name?: string | null;
+  score?: number | null;
+  level?: string | null;
+  buy_low?: number | null;
+  buy_high?: number | null;
+  sell_plan?: string | null;
+  stop_loss?: string | null;
+  risk?: string | null;
+  reason?: string | null;
+  price?: number | null;
+  pct?: number | null;
+};
+
 export type Fork3SimAccount = {
   id?: number | string;
   name: string;
+  account_name?: string | null;
+  group?: string | null;
+  today_change?: number | null;
+  trade_count?: number | null;
+  closed_count?: number | null;
+  win_count?: number | null;
+  win_rate?: number | null;
+  realized_pnl?: number | null;
+  trades?: Fork3SimTrade[];
+  closed_trades?: Array<{ date: string; code: string; name?: string | null; shares?: number | null; price?: number | null; pnl?: number | null; pnl_pct?: number | null }>;
+  positions?: Array<{ code: string; name: string; shares?: number | null; cost_price?: number | null; current_price?: number | null; market_value?: number | null; profit?: number | null; profit_pct?: number | null; today_pct?: number | null; sellable?: boolean | null }>;
   display?: string | null;
   display_name?: string | null;
   equity?: number | null;
@@ -176,9 +218,13 @@ export type Fork3SimOverview = {
     equity?: number | null; principal?: number | null; cash?: number | null;
     market_value?: number | null; profit?: number | null; pnl?: number | null;
     profit_pct?: number | null; pnl_pct?: number | null;
-    accounts_count?: number | null; count?: number | null;
+    accounts_count?: number | null; count?: number | null; accounts?: number | null;
+    today_change?: number | null; quote_time?: string | null;
   };
+  groups?: Array<{ group: string; accounts?: number | null; initial_capital?: number | null; equity?: number | null; pnl?: number | null; pnl_pct?: number | null }>;
+  snapshots?: { total?: Array<{ date: string; equity: number }>; accounts?: Record<string, Array<{ date: string; equity: number }>> } | null;
   error?: string | null;
+  retryable?: boolean;
 };
 
 export type Fork3Method = {
@@ -240,6 +286,7 @@ export type Fork3TrustedDevice = { id: string; label: string; created_at: string
 
 export type Fork3HoldingPlan = {
   code: string;
+  name?: string | null;
   core_shares: number | null;
   active_shares: number | null;
   triggers: Array<{ label: string; price_low: number | null; price_high: number | null }>;
@@ -291,6 +338,28 @@ export const fork3Api = {
 
   async getSimMethods(): Promise<Fork3SimMethods> {
     const { data } = await apiClient.get<Fork3SimMethods>(`${BASE}/sim/methods`);
+    return data;
+  },
+
+  async getSimTrades(account?: string, limit = 200): Promise<{ trades: Fork3SimTrade[]; error?: string | null }> {
+    const { data } = await apiClient.get<{ trades: Fork3SimTrade[]; error?: string | null }>(
+      `${BASE}/sim/trades`, { params: { ...(account ? { account } : {}), limit } },
+    );
+    return data;
+  },
+
+  async getSimWatchlist(day?: string): Promise<{ date: string | null; dates: string[]; items: Fork3SimWatchItem[]; error?: string | null }> {
+    const { data } = await apiClient.get<{ date: string | null; dates: string[]; items: Fork3SimWatchItem[]; error?: string | null }>(
+      `${BASE}/sim/watchlist`, { params: day ? { day } : undefined },
+    );
+    return data;
+  },
+
+  async createSimTrade(body: {
+    account: string; side: 'BUY' | 'SELL'; code: string; name?: string;
+    price: number; shares: number; date?: string;
+  }): Promise<{ ok: boolean; error?: string | null }> {
+    const { data } = await apiClient.post<{ ok: boolean; error?: string | null }>(`${BASE}/sim/trades`, body);
     return data;
   },
 
@@ -399,4 +468,25 @@ export const fork3Api = {
     const { data } = await apiClient.post(`${BASE}/notify/test`, { channel });
     return data;
   },
+
+  /** Bark 配置状态：后端只回是否已配置与服务器地址，密钥永不回显。 */
+  async getBarkConfig(): Promise<Fork3BarkConfig> {
+    const { data } = await apiClient.get<Fork3BarkConfig>(`${BASE}/notify/bark`);
+    return data;
+  },
+
+  /** 保存 Bark 配置（后端写 .env）；deviceKey 留空沿用已保存的密钥。 */
+  async saveBarkConfig(serverUrl: string, deviceKey: string): Promise<Fork3BarkConfig> {
+    const { data } = await apiClient.put<Fork3BarkConfig>(`${BASE}/notify/bark`, {
+      server_url: serverUrl,
+      device_key: deviceKey,
+    });
+    return data;
+  },
+};
+
+export type Fork3BarkConfig = {
+  configured: boolean;
+  server_url: string;
+  key_set: boolean;
 };

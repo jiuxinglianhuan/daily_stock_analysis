@@ -532,6 +532,43 @@ class BacktestEngineTestCase(unittest.TestCase):
             "date_from": "2026-11-27", "date_to": "2026-11-27", "day_count": 1,
         })
 
+    def test_compute_summary_dedupes_code_variants_and_counts_reconcile(self):
+        from types import SimpleNamespace
+
+        def row(hist_id, code, advice="观望", outcome="win"):
+            return SimpleNamespace(
+                eval_status="completed", position_recommendation="cash", outcome=outcome,
+                direction_correct=True, stock_return_pct=5.0, simulated_return_pct=0.0,
+                hit_stop_loss=None, hit_take_profit=None, first_hit="not_applicable",
+                first_hit_trading_days=None, operation_advice=advice,
+                code=code, analysis_date=date(2026, 11, 27), analysis_history_id=hist_id,
+                simulated_exit_reason="cash",
+            )
+
+        summary = BacktestEngine.compute_summary(
+            results=[
+                row(1, "000831.SZ"), row(2, "000831"), row(3, "SZ000831", advice="持有", outcome=None),
+            ],
+            scope="overall", code="__overall__", eval_window_days=10, engine_version="v1.2",
+        )
+        # 000831.SZ 与 000831 同股同日同建议只算一次
+        self.assertEqual(summary["total_evaluations"], 2)
+        self.assertEqual(summary["diagnostics"]["sample"]["duplicate_count"], 1)
+        # 赢/输/中性/未判定合计 = 已检验；全观望时 long=0、cash=已检验
+        self.assertEqual(
+            summary["win_count"] + summary["loss_count"] + summary["neutral_count"]
+            + summary["other_outcome_count"],
+            summary["completed_count"],
+        )
+        self.assertEqual(summary["other_outcome_count"], 1)
+        self.assertEqual(summary["long_count"], 0)
+        self.assertEqual(summary["cash_count"], summary["completed_count"])
+        for bucket in summary["advice_breakdown"].values():
+            self.assertEqual(
+                bucket["win"] + bucket["loss"] + bucket["neutral"] + bucket["other"],
+                bucket["total"],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -408,6 +408,9 @@ class BacktestEngine:
         win_count = sum(1 for r in completed if (r.outcome or "") == "win")
         loss_count = sum(1 for r in completed if (r.outcome or "") == "loss")
         neutral_count = sum(1 for r in completed if (r.outcome or "") == "neutral")
+        # 未判定：win+loss+neutral+other 必须等于 completed，合计才对得上。
+        other_outcome_count = len(completed) - win_count - loss_count - neutral_count
+        other_position_count = len(completed) - long_count - cash_count
 
         direction_denominator = sum(1 for r in completed if r.direction_correct is not None)
         direction_numerator = sum(1 for r in completed if r.direction_correct is True)
@@ -485,6 +488,19 @@ class BacktestEngine:
             for _, label in [cls._parse_analysis_date(getattr(row, "analysis_date", None))]
             if label
         })
+        diagnostics["counts"] = {
+            "total": total,
+            "completed": len(completed),
+            "insufficient": insufficient_count,
+            "not_completed": total - len(completed),
+            "win": win_count,
+            "loss": loss_count,
+            "neutral": neutral_count,
+            "other_outcome": other_outcome_count,
+            "long": long_count,
+            "cash": cash_count,
+            "other_position": other_position_count,
+        }
         diagnostics["sample"] = {
             "raw_count": len(raw_results),
             "deduped_count": total,
@@ -507,6 +523,8 @@ class BacktestEngine:
             "win_count": win_count,
             "loss_count": loss_count,
             "neutral_count": neutral_count,
+            "other_outcome_count": other_outcome_count,
+            "other_position_count": other_position_count,
             "direction_accuracy_pct": direction_accuracy_pct,
             "win_rate_pct": win_rate_pct,
             "neutral_rate_pct": neutral_rate_pct,
@@ -527,7 +545,7 @@ class BacktestEngine:
         kept: Dict[Any, BacktestResultLike] = {}
         order: List[Any] = []
         for idx, row in enumerate(results):
-            code = str(getattr(row, "code", None) or "").strip().upper()
+            code = cls._normalize_code_key(getattr(row, "code", None))
             _, date_label = cls._parse_analysis_date(getattr(row, "analysis_date", None))
             if not code or not date_label:
                 key: Any = ("__row__", idx)
@@ -549,6 +567,35 @@ class BacktestEngine:
             if rank(row) > rank(current):
                 kept[key] = row
         return [kept[key] for key in order]
+
+    @staticmethod
+    def _normalize_code_key(code: Any) -> str:
+        """Same-stock key: 000831.SZ / SZ000831 / 000831 collapse to one stock.
+
+        Mirrors the frontend normalizeBacktestCodeKey and the A-share/HK forms
+        of data_provider.base.normalize_stock_code, kept local so this engine
+        stays pure logic. Overseas Yahoo suffixes (7203.T) are preserved.
+        """
+        raw = str(code or "").strip().upper()
+        if not raw:
+            return ""
+        hk_prefix = re.fullmatch(r"HK\.?0*(\d{1,5})", raw)
+        if hk_prefix:
+            return f"HK{hk_prefix.group(1).zfill(5)}"
+        dotted = re.fullmatch(r"([A-Z]+)\.(\d+)", raw)
+        if dotted and dotted.group(1) in ("SH", "SS", "SZ", "BJ"):
+            return dotted.group(2)
+        suffixed = re.fullmatch(r"(\d+)\.([A-Z]+)", raw)
+        if suffixed:
+            if suffixed.group(2) in ("SH", "SS", "SZ", "BJ"):
+                return suffixed.group(1)
+            if suffixed.group(2) == "HK":
+                return f"HK{suffixed.group(1).zfill(5)}"
+            return raw
+        prefixed = re.fullmatch(r"(SH|SS|SZ|BJ)(\d{5,6})", raw)
+        if prefixed:
+            return prefixed.group(2)
+        return raw
 
     @staticmethod
     def _normalize_text(value: Optional[str]) -> str:
@@ -897,11 +944,13 @@ class BacktestEngine:
         for row in results:
             raw_advice = row.operation_advice
             advice = (raw_advice if isinstance(raw_advice, str) else str(raw_advice or "")).strip() or "(unknown)"
-            bucket = breakdown.setdefault(advice, {"total": 0, "win": 0, "loss": 0, "neutral": 0})
+            bucket = breakdown.setdefault(advice, {"total": 0, "win": 0, "loss": 0, "neutral": 0, "other": 0})
             bucket["total"] += 1
             outcome = (row.outcome or "").strip()
             if outcome in ("win", "loss", "neutral"):
                 bucket[outcome] += 1
+            else:
+                bucket["other"] += 1
 
         enriched: Dict[str, Any] = {}
         for advice, bucket in breakdown.items():

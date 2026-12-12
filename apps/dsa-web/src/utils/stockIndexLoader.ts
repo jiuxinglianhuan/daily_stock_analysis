@@ -66,7 +66,7 @@ async function fetchAndParseStockIndex(): Promise<IndexLoadResult> {
       fallback: false,
     };
   } catch (error) {
-    console.error('[StockIndexLoader] Failed to load stock index:', error);
+    console.warn('[StockIndexLoader] Failed to load stock index:', error);
     return {
       data: [],
       loaded: false,

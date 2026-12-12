@@ -61,7 +61,7 @@ function isSkippedTarget(item: AlertRuleTargetResult): boolean {
 
 function formatTargetDiagnostics(items: AlertRuleTargetResult[]): string {
   return items
-    .map((item) => `${item.displayTarget ?? item.target}: ${item.message || item.recordStatus || item.status}`)
+    .map((item) => `${item.displayTarget ?? item.target}: ${item.message || alertStatusLabel(item.recordStatus || item.status)}`)
     .join('；');
 }
 
@@ -170,6 +170,24 @@ function buildOutOfOrderTestFeedback(
   return null;
 }
 
+const ALERT_STATUS_LABELS: Record<string, string> = {
+  triggered: '已触发',
+  not_triggered: '未触发',
+  evaluation_error: '评估出错',
+  degraded: '数据降级',
+  skipped: '已跳过',
+  failed: '失败',
+  completed: '已完成',
+  pending: '等待中',
+  suppressed: '已抑制',
+  unknown: '未知',
+};
+
+function alertStatusLabel(status: string | null | undefined): string {
+  if (!status) return '--';
+  return ALERT_STATUS_LABELS[status] ?? '状态不明';
+}
+
 function renderTestResultMessage(result: AlertRuleTestResponse): React.ReactNode {
   const targetResults = result.targetResults ?? [];
   return (
@@ -177,7 +195,7 @@ function renderTestResultMessage(result: AlertRuleTestResponse): React.ReactNode
       <div>
         {result.message}
         {' · 状态：'}
-        {result.status}
+        {alertStatusLabel(result.status)}
         {' · 触发：'}
         {result.triggered ? '是' : '否'}
         {' · 观察值：'}
@@ -195,8 +213,8 @@ function renderTestResultMessage(result: AlertRuleTestResponse): React.ReactNode
             <div key={`${item.target}-${item.status}-${index}`} className="flex flex-wrap justify-between gap-2">
               <span>{item.displayTarget ?? item.target}</span>
               <span>
-                {item.status}
-                {item.recordStatus ? ` / ${item.recordStatus}` : ''}
+                {alertStatusLabel(item.status)}
+                {item.recordStatus ? ` / 记录：${alertStatusLabel(item.recordStatus)}` : ''}
               </span>
             </div>
           ))}
@@ -219,6 +237,21 @@ function formatNotificationChannel(channel: string): string {
   return notificationChannelLabel[channel] ?? channel;
 }
 
+const NOTIFICATION_ERROR_LABELS: Record<string, string> = {
+  cooldown_active: '冷却期内，未重复推送',
+  cooldown_read_failed: '冷却状态读取失败',
+  noise_suppressed: '被降噪规则抑制',
+  no_channel: '没有可用渠道',
+  not_configured: '渠道未配置',
+  timeout: '发送超时',
+  network_error: '网络错误',
+};
+
+function formatNotificationErrorCode(code: string | null | undefined): string {
+  if (!code) return '--';
+  return NOTIFICATION_ERROR_LABELS[code] ?? '其他错误（原始代码见诊断）';
+}
+
 function formatNotificationStatus(notification: AlertNotificationItem): string {
   if (notification.success) return '成功';
   if (notification.errorCode === 'cooldown_active') return '冷却抑制';
@@ -239,17 +272,16 @@ const AlertsPage: React.FC = () => {
   const [rulesPage, setRulesPage] = useState(1);
   const [enabledFilter, setEnabledFilter] = useState<AlertRuleEnabledFilter>('all');
   const [alertTypeFilter, setAlertTypeFilter] = useState<AlertTypeFilter>('all');
-  const [rulesLoading, setRulesLoading] = useState(false);
+  const [rulesLoading, setRulesLoading] = useState(true);
   const [rulesError, setRulesError] = useState<ParsedApiError | null>(null);
-  const [rulesLoaded, setRulesLoaded] = useState(false);
   const [rulesRefreshKey, setRulesRefreshKey] = useState(0);
 
   const [triggers, setTriggers] = useState<AlertTriggerItem[]>([]);
-  const [triggersLoading, setTriggersLoading] = useState(false);
+  const [triggersLoading, setTriggersLoading] = useState(true);
   const [triggersError, setTriggersError] = useState<ParsedApiError | null>(null);
 
   const [notifications, setNotifications] = useState<AlertNotificationItem[]>([]);
-  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsLoading, setNotificationsLoading] = useState(true);
   const [notificationsError, setNotificationsError] = useState<ParsedApiError | null>(null);
 
   const [showCreateForm, setShowCreateForm] = useState(true);
@@ -323,7 +355,6 @@ const AlertsPage: React.FC = () => {
       setRulesTotal(response.total);
       setRuleSources(response.ruleSources ?? null);
       setRulesError(null);
-      setRulesLoaded(true);
       return response;
     } catch (error) {
       if (!isLatestRequest()) return null;
@@ -381,10 +412,9 @@ const AlertsPage: React.FC = () => {
   }, [loadRules, rulesRefreshKey]);
 
   useEffect(() => {
-    if (!rulesLoaded) return;
     void loadTriggers();
     void loadNotifications();
-  }, [loadNotifications, loadTriggers, rulesLoaded]);
+  }, [loadNotifications, loadTriggers]);
 
   const handleCreateRule = async (payload: AlertRuleCreateRequest) => {
     if (createInFlightRef.current) return false;
@@ -637,7 +667,7 @@ const AlertsPage: React.FC = () => {
                 <tr>
                   <th className="px-3 py-2 font-medium">渠道</th>
                   <th className="px-3 py-2 font-medium">状态</th>
-                  <th className="px-3 py-2 font-medium">错误码</th>
+                  <th className="px-3 py-2 font-medium">失败原因</th>
                   <th className="px-3 py-2 font-medium">耗时</th>
                   <th className="px-3 py-2 font-medium">时间</th>
                   <th className="px-3 py-2 font-medium">诊断</th>
@@ -648,7 +678,7 @@ const AlertsPage: React.FC = () => {
                   <tr key={notification.id}>
                     <td className="px-3 py-3">{formatNotificationChannel(notification.channel)}</td>
                     <td className="px-3 py-3">{formatNotificationStatus(notification)}</td>
-                    <td className="px-3 py-3">{notification.errorCode ?? '--'}</td>
+                    <td className="px-3 py-3">{formatNotificationErrorCode(notification.errorCode)}</td>
                     <td className="px-3 py-3">{notification.latencyMs == null ? '--' : `${notification.latencyMs}ms`}</td>
                     <td className="px-3 py-3">{formatDateTime(notification.createdAt)}</td>
                     <td className="px-3 py-3">{notification.diagnostics ?? '--'}</td>

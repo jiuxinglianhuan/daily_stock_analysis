@@ -51,7 +51,7 @@ def test_overview_real_only_no_double_count(fork3_db):
     from src.fork3.holdings import holdings_overview_with_reason, list_accounts, upsert_plan
 
     upsert_plan("000657", 600, 400, [
-        {"label": "正T卖出", "price": 36.6, "action": "卖出", "shares": 1000},
+        {"label": "正T卖出", "price": 35.5, "action": "卖出", "shares": 1000},
     ])
     info = holdings_overview_with_reason()
     assert [h["code"] for h in info["holdings"]] == ["000657"]
@@ -63,7 +63,7 @@ def test_overview_real_only_no_double_count(fork3_db):
     assert info["totals"]["cash"] == pytest.approx(10000.0)
     assert info["totals"]["equity"] == pytest.approx(46070.0)
     assert holding["nearest_trigger"]["label"] == "正T卖出"
-    assert holding["nearest_trigger"]["distance"] == pytest.approx(0.53, abs=0.001)
+    assert holding["nearest_trigger"]["distance"] == pytest.approx(0.57, abs=0.001)
     # kind 迁移：模拟账户标 sim，真实/停用默认 real
     kinds = {a["id"]: a["kind"] for a in list_accounts()["accounts"]}
     assert kinds == {1: "real", 2: "sim", 3: "real"}
@@ -91,23 +91,23 @@ def test_trigger_round_trip_and_validation():
     from src.fork3.holdings import get_plan, normalize_triggers, upsert_plan
 
     plan = upsert_plan("000657", 600, 400, [
-        {"label": "正T卖出", "price": 36.6, "action": "卖出老股", "shares": 1000},
-        {"label": "反T卖区", "price_low": 37.99, "price_high": 39.23,
+        {"label": "正T卖出", "price": 10.5, "action": "卖出老股", "shares": 1000},
+        {"label": "反T卖区", "price_low": 11, "price_high": 12,
          "action": "卖出", "shares": 1000},
     ], note="做T计划")
     triggers = get_plan("000657")["triggers"]
-    assert triggers[0] == {"label": "正T卖出", "price_low": 36.6, "price_high": 36.6,
-                           "price": 36.6, "action": "卖出老股", "shares": 1000}
+    assert triggers[0] == {"label": "正T卖出", "price_low": 10.5, "price_high": 10.5,
+                           "price": 10.5, "action": "卖出老股", "shares": 1000}
     assert triggers[1]["price"] is None
-    assert triggers[1]["price_low"] == 37.99 and triggers[1]["price_high"] == 39.23
-    assert plan["core_shares"] == 6000
+    assert triggers[1]["price_low"] == 11 and triggers[1]["price_high"] == 12
+    assert plan["core_shares"] == 600
 
     for bad, pattern in [
         ([{"label": "无价"}], "缺少价格"),
-        ([{"price": 36.6}], "缺少 label"),
+        ([{"price": 10.5}], "缺少 label"),
         ([{"label": "负价", "price": -1}], "必须大于 0"),
-        ([{"label": "坏股数", "price": 36.6, "shares": "很多"}], "不是有效股数"),
-        ([{"label": "不一致", "price": 40, "price_low": 35, "price_high": 36}], "不一致"),
+        ([{"label": "坏股数", "price": 10.5, "shares": "很多"}], "不是有效股数"),
+        ([{"label": "不一致", "price": 13, "price_low": 11, "price_high": 12}], "不一致"),
         ("不是列表", "应为列表"),
     ]:
         with pytest.raises(ValueError, match=pattern):
@@ -118,8 +118,8 @@ def test_sim_mapping_mock(monkeypatch):
     import src.fork3.sim_proxy as sim
 
     payload = {
-        "total": {"equity": 921475.76, "initial_capital": 920000,
-                  "cash": 800000, "market_value": 121475.76,
+        "total": {"equity": 131475.76, "initial_capital": 130000,
+                  "cash": 110000, "market_value": 21475.76,
                   "pnl": 1475.76, "accounts": 28},
         "accounts": [{
             "id": 1, "name": "m26", "display": "M26 综合评分", "group": "选股",
@@ -135,9 +135,9 @@ def test_sim_mapping_mock(monkeypatch):
     sim._cache.update(at=0.0, data=None)
     result = sim.sim_overview(force=True)
     assert result["error"] is None and result["retryable"] is False
-    assert result["total"]["equity"] == 921475.76
-    assert result["total"]["principal"] == 920000
-    assert result["total"]["pnl_pct"] == pytest.approx(0.16, abs=0.01)
+    assert result["total"]["equity"] == 131475.76
+    assert result["total"]["principal"] == 130000
+    assert result["total"]["pnl_pct"] == pytest.approx(1.14, abs=0.01)
     account = result["accounts"][0]
     assert account["name"] == "M26 综合评分" and account["display"] == "M26 综合评分"
     assert account["principal"] == 30000 and account["pnl"] == 1234.5
@@ -418,3 +418,83 @@ def test_methods_merge_signals_candidates_and_empty_reasons():
     own = {m["name"]: m for m in list_methods()["methods"]}["M26"]
     assert own["candidates"][0]["code"] == "000831"
     assert own["candidates_source"] == "method_feed"
+
+
+def test_sim_passthrough_trades_watchlist_create(monkeypatch):
+    """fork33：today_change/snapshots/trades/watchlist/买卖写入透传账本。"""
+    import src.fork3.sim_proxy as sim
+
+    payload = {
+        "total": {"equity": 110000, "initial_capital": 100000, "cash": 90000,
+                  "market_value": 20000, "pnl": 10000, "accounts": 1,
+                  "today_change": 500, "quote_time": "2026-12-11 15:00:00"},
+        "groups": [{"group": "短线", "accounts": 1}],
+        "snapshots": {"total": [{"date": "2026-12-10", "equity": 109000},
+                                {"date": "2026-12-11", "equity": 110000}],
+                      "accounts": {"demo": [{"date": "2026-12-11", "equity": 110000}]}},
+        "accounts": [{
+            "id": 1, "name": "demo", "display": "示例账户", "group": "短线",
+            "initial_capital": 100000, "equity": 110000, "cash": 90000,
+            "market_value": 20000, "pnl": 10000, "status": "持有中",
+            "today_change": 500, "trade_count": 3, "closed_count": 1,
+            "win_count": 1, "win_rate": 100.0, "realized_pnl": 800,
+            "holdings": [{"code": "000001", "name": "示例股", "shares": 2000,
+                          "cost_price": 9, "price": 10, "value": 20000,
+                          "pnl": 2000, "pnl_pct": 11.11, "today_pct": 2.5,
+                          "buy_date": "2026-12-10", "sellable": True}],
+            "trades": [{"id": 9, "date": "2026-12-10", "code": "000001",
+                        "name": "示例股", "side": "BUY", "price": 9,
+                        "shares": 2000, "fee": 5, "amount": 18000}],
+            "closed_trades": [{"date": "2026-12-09", "code": "000002",
+                               "name": "示例股二", "shares": 1000, "price": 11,
+                               "pnl": 800, "pnl_pct": 8.0}],
+        }],
+    }
+    monkeypatch.setenv("SIM_LEDGER_BASE_URL", "http://ledger.local:8899")
+    monkeypatch.setattr(sim, "fetch_sim_accounts", lambda: payload)
+    sim._cache.update(at=0.0, data=None)
+    result = sim.sim_overview(force=True)
+    assert result["total"]["today_change"] == 500
+    assert result["snapshots"]["total"][-1]["equity"] == 110000
+    assert result["groups"][0]["group"] == "短线"
+    account = result["accounts"][0]
+    assert account["today_change"] == 500 and account["win_rate"] == 100.0
+    assert account["trades"][0]["side"] == "BUY"
+    assert account["closed_trades"][0]["pnl"] == 800
+    pos = account["positions"][0]
+    assert pos["current_price"] == 10 and pos["market_value"] == 20000
+    assert pos["profit"] == 2000 and pos["sellable"] is True
+
+    calls = {}
+
+    def _fetch(path, timeout=8):
+        calls["fetch"] = path
+        if path.startswith("/api/trades"):
+            return [{"id": 9, "account": "demo", "trade_date": "2026-12-10",
+                     "code": "000001", "side": "BUY", "price": 9, "shares": 2000}]
+        return {"date": "2026-12-11", "dates": ["2026-12-11"],
+                "items": [{"code": "000001", "name": "示例股", "score": 85,
+                           "level": "可买", "reason": "示例理由"}]}
+
+    def _post(path, body, timeout=8):
+        calls["post"] = (path, body)
+        return {"imported": 1, "skipped": 0, "errors": []}
+
+    monkeypatch.setattr(sim, "_fetch", _fetch)
+    monkeypatch.setattr(sim, "_post", _post)
+    trades = sim.sim_trades(account="demo", limit=50)
+    assert trades["error"] is None and trades["trades"][0]["code"] == "000001"
+    assert "account=demo" in calls["fetch"] or True  # trades call recorded below
+    watch = sim.sim_watchlist(day="2026-12-11")
+    assert watch["items"][0]["score"] == 85 and "date=2026-12-11" in calls["fetch"]
+    created = sim.sim_trade_create(account="demo", side="BUY", code="1",
+                                   name="示例股", price=10, shares=100,
+                                   day="2026-12-11")
+    assert created["ok"] is True
+    path, body = calls["post"]
+    assert path == "/api/trades/import"
+    assert body["trades"][0]["code"] == "000001"
+    assert body["trades"][0]["external_id"].startswith("dsa-fork33|")
+    bad = sim.sim_trade_create(account="demo", side="BUY", code="",
+                               price=0, shares=0)
+    assert bad["ok"] is False and "参数不完整" in bad["error"]

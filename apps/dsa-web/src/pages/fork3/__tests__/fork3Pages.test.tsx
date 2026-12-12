@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UiLanguageProvider } from '../../../contexts/UiLanguageContext';
 import OverviewPage from '../OverviewPage';
-import SecurityPage from '../SecurityPage';
+import SecurityPage, { HoldingPlansSection, HomeSettingSection } from '../SecurityPage';
 import SimMethodsPage from '../SimMethodsPage';
 
 const api = vi.hoisted(() => ({
@@ -57,9 +57,14 @@ const overviewFixture = {
       { code: '000001', item: '筹码', status: 'missing', source: null, detail: null },
     ],
   },
-  announcements: [{ code: '000001', title: '示例公告', url: 'https://example.com/a', published_at: '2026-12-11', priority: 'high', keywords: ['重组'] }],
-  commodities: [{ symbol: 'apt', name: 'APT', price: 100, unit: '万元/吨', date: '2026-12-11', source: '示例源', week_change_pct: 2, stale: false }],
-  peers: [{ code: '000001', peers: [{ code: '000002', name: '同行股', change_pct: 0.5 }], median_change_pct: 0.5, relative_strength: 0.7 }],
+  watchlist: [{
+    code: '000001', name: '示例股', close: 10, change_pct: 1.2, price_date: '2026-12-11',
+    buy_label: '低吸买区', buy_price_low: 9, buy_price_high: 9.5,
+    buy_distance: 0.5, buy_distance_pct: 5, buy_inside: false,
+  }],
+  announcements: [{ code: '000001', name: '示例股', title: '示例公告', url: 'https://example.com/a', published_at: '2026-12-11', priority: 'high', keywords: ['重组'] }],
+  commodities: [{ symbol: 'apt', name: 'APT', price: 100, unit: '万元/吨', date: '2026-12-01', source: '示例源', week_change_pct: null, stale: true }],
+  peers: [{ code: '000001', date: '2026-12-01', stale: true, peers: [{ code: '000002', name: '同行股', change_pct: null }], median_change_pct: null, relative_strength: null }],
   newsnow: { sources: [{ id: 'cls-hot', name: '财联社', count: 20, error: null }] },
 };
 
@@ -71,16 +76,29 @@ describe('fork3 pages', () => {
   it('overview renders reports, holdings, ledger, completeness and announcements', async () => {
     api.getOverview.mockResolvedValue(overviewFixture);
     wrap(<OverviewPage />);
-    expect(await screen.findByText('今日结论 · DSA vs Muse')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '真实持仓' })).toBeInTheDocument();
+    // 四问顺序固定
+    expect(await screen.findByRole('heading', { name: '① 我的钱怎样' })).toBeInTheDocument();
+    const headings = screen.getAllByRole('heading').map((h) => h.textContent);
+    const order = ['① 我的钱怎样', '② 今天要不要动', '③ 自选股动态', '④ 方法行不行']
+      .map((title) => headings.indexOf(title));
+    expect(order.every((idx) => idx >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(screen.getByText('真钱')).toBeInTheDocument();
-    expect(screen.getByText('模拟 · 不是真钱')).toBeInTheDocument();
+    expect(screen.getByText('可用现金')).toBeInTheDocument();
+    expect(screen.getByText(/今天不用动/)).toBeInTheDocument();
     expect(screen.getAllByText(/最近触发点/).length).toBeGreaterThan(0);
-    expect(screen.getByText('50.0%')).toBeInTheDocument();
+    expect(screen.getByText(/距买点「低吸买区」还差 0.50 元/)).toBeInTheDocument();
+    expect(screen.getByText('模拟 · 不是真钱')).toBeInTheDocument();
+    expect(screen.getByText(/系统命中率/)).toBeInTheDocument();
     expect(screen.getByText('实测')).toBeInTheDocument();
     expect(screen.getByText('缺失')).toBeInTheDocument();
-    expect(screen.getByText('示例公告')).toBeInTheDocument();
+    expect(screen.getAllByText('示例公告').length).toBeGreaterThan(0);
+    // 商品/同行过期标时间，不拿横线糊弄
+    expect(screen.getAllByText('已过期').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/数据日期 2026-12-01/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/周涨跌暂无/)).toBeInTheDocument();
     expect(screen.getByText('财联社')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('CNY');
   });
 
   it('overview shows error state with retry', async () => {
@@ -146,7 +164,8 @@ describe('fork3 pages', () => {
     });
     api.saveHoldingPlan.mockResolvedValue({ ok: true });
 
-    wrap(<SecurityPage />);
+    // fork33：默认首页与持仓计划已移设置首屏，安全页只管密钥与二次验证
+    wrap(<><SecurityPage /><HomeSettingSection /><HoldingPlansSection /></>);
     expect(await screen.findByText('还没有 API 密钥')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('备注名称'), { target: { value: 'muse' } });

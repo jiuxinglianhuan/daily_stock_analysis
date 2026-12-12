@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BacktestResultItem, PerformanceMetrics } from '../../types/backtest';
 import {
   dedupeBacktestRows,
+  normalizeBacktestCodeKey,
   resolveSampleInfo,
   summarizeByAdvice,
   summarizeByStock,
@@ -36,6 +37,32 @@ describe('dedupeBacktestRows', () => {
     expect(rows).toHaveLength(3);
     expect(rows[0].row.analysisHistoryId).toBe(2);
     expect(rows[0].mergedDuplicates).toBe(1);
+  });
+});
+
+describe('same-stock code variants', () => {
+  it('normalizes 000831.SZ / SZ000831 / 000831 to one stock', () => {
+    expect(normalizeBacktestCodeKey('000831.SZ')).toBe('000831');
+    expect(normalizeBacktestCodeKey('SZ000831')).toBe('000831');
+    expect(normalizeBacktestCodeKey('000831')).toBe('000831');
+    expect(normalizeBacktestCodeKey('1810.HK')).toBe('HK01810');
+    expect(normalizeBacktestCodeKey('7203.T')).toBe('7203.T');
+  });
+
+  it('dedupes and groups code variants as one stock, counts reconcile', () => {
+    const rows = [
+      row({ analysisHistoryId: 1, code: '000831.SZ', stockName: '中国稀土' }),
+      row({ analysisHistoryId: 2, code: '000831', stockName: '中国稀土' }),
+      row({ analysisHistoryId: 3, code: 'SZ000831', stockName: '中国稀土', operationAdvice: '观望', outcome: undefined, directionCorrect: null }),
+    ];
+    const { rows: deduped, duplicateTotal } = dedupeBacktestRows(rows);
+    expect(duplicateTotal).toBe(1);
+    expect(deduped).toHaveLength(2);
+    const byStock = summarizeByStock(deduped.map((d) => d.row));
+    expect(byStock).toHaveLength(1);
+    expect(byStock[0]).toMatchObject({ label: '中国稀土', sublabel: '000831', sampleCount: 2, winCount: 1, otherCount: 1 });
+    expect(byStock[0].winCount + byStock[0].lossCount + byStock[0].neutralCount + byStock[0].otherCount)
+      .toBe(byStock[0].sampleCount);
   });
 });
 

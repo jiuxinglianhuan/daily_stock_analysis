@@ -334,7 +334,7 @@ export const MethodLibrary: React.FC = () => {
                   key={status}
                   type="button"
                   disabled={isZero}
-                  title={isZero ? `暂时没有「${status}」的方法` : undefined}
+                  aria-label={isZero ? `${status}（0），暂时没有「${status}」的方法` : undefined}
                   onClick={() => setFilter(status)}
                   aria-pressed={filter === status}
                   className={`min-h-9 rounded-lg border px-2.5 py-1 text-xs transition-colors ${

@@ -1332,7 +1332,7 @@ describe('BacktestPage', () => {
     fireEvent.click(await screen.findByText(/原始逐条明细（/));
     expect(await screen.findByText('600519')).toBeInTheDocument();
     // P&L summary counts based on simulatedReturnPct: 0 wins, 1 loss (600519), 1 neutral (000001)
-    expect(screen.getByText('(0/1/1)')).toBeInTheDocument();
+    expect(screen.getByText(/本页 3 条：赢 0 \/ 输 1 \/ 中性 1 \/ 未模拟 1/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '仅盈利' }));
     expect(screen.getByText('当前页没有匹配筛选条件的回测记录')).toBeInTheDocument();

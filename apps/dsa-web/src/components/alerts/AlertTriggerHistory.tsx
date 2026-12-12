@@ -32,7 +32,7 @@ const TEXT: Record<UiLanguage, {
     subtitle: '评估记录',
     loading: '正在加载触发历史',
     emptyTitle: '暂无触发历史',
-    emptyDescription: '后台评估会记录 triggered、skipped、degraded 和 failed 状态；正常未触发不会写入历史。',
+    emptyDescription: '后台评估会记录已触发、已跳过、数据降级和失败这几种情况；正常没触发的不会写入历史，所以这里空着通常是没事。',
     qualityPrefix: '质量：',
     limitationSeparator: '；',
     headers: {
@@ -47,9 +47,13 @@ const TEXT: Record<UiLanguage, {
     },
     statusLabels: {
       triggered: '已触发',
+      not_triggered: '未触发',
       skipped: '已跳过',
-      degraded: '降级',
+      degraded: '数据降级',
       failed: '失败',
+      evaluation_error: '评估出错',
+      pending: '等待中',
+      unknown: '未知',
     },
   },
   en: {
@@ -86,6 +90,17 @@ function statusVariant(status: string): 'success' | 'warning' | 'danger' | 'defa
   return 'default';
 }
 
+const QUALITY_LABELS: Record<string, string> = {
+  good: '好', high: '高', ok: '正常', normal: '正常', medium: '中等',
+  low: '低', poor: '差', degraded: '降级', partial: '部分可用',
+  stale: '已过期', unknown: '未检测', unavailable: '不可用',
+};
+
+function qualityLabel(quality: string, language: UiLanguage): string {
+  if (language !== 'zh') return quality;
+  return QUALITY_LABELS[quality.toLowerCase()] ?? '状态不明';
+}
+
 function formatNullable(value?: string | number | null): string {
   if (value === null || value === undefined || value === '') return '--';
   return String(value);
@@ -106,7 +121,7 @@ function renderPhaseQuality(trigger: AlertTriggerItem, language: UiLanguage): Re
           {phase.replace(/^市场阶段[:：]\s*/, '').replace(/^Market phase:\s*/i, '')}
         </Badge>
       ) : null}
-      {quality ? <div className="text-xs text-secondary-text">{text.qualityPrefix}{quality}</div> : null}
+      {quality ? <div className="text-xs text-secondary-text">{text.qualityPrefix}{qualityLabel(quality, language)}</div> : null}
       {limitations.length ? (
         <div className="max-w-[180px] break-words text-xs text-muted-text">{limitations.join(text.limitationSeparator)}</div>
       ) : null}
@@ -153,10 +168,10 @@ export const AlertTriggerHistory: React.FC<AlertTriggerHistoryProps> = ({ trigge
               {triggers.map((trigger) => (
                 <tr key={trigger.id} className="align-top">
                   <td className="px-3 py-3">
-                    <Badge variant={statusVariant(trigger.status)}>
+                    <Badge variant={statusVariant(trigger.status)} className="whitespace-nowrap">
                       {Object.hasOwn(text.statusLabels, trigger.status)
                         ? text.statusLabels[trigger.status]
-                        : trigger.status}
+                        : (language === 'zh' ? '状态不明' : 'Unknown status')}
                     </Badge>
                   </td>
                   <td className="px-3 py-3">{renderPhaseQuality(trigger, language)}</td>

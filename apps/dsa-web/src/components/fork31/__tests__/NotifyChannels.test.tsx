@@ -21,13 +21,13 @@ describe('NotifyChannels', () => {
     api.getNotifyChannels.mockResolvedValue({
       channels: [
         { id: 'bark', enabled: true, configured: true },
-        { id: 'email', enabled: false, configured: false },
+        { id: 'email', enabled: false, configured: true },
         { id: 'pushplus', enabled: true, configured: true },
       ],
     });
     render(<NotifyChannels />);
 
-    expect((await screen.findAllByText('已配置')).length).toBe(2);
+    expect((await screen.findAllByText('已配置')).length).toBe(3);
     expect(screen.getByLabelText('启用Bark（手机推送）')).toBeChecked();
     expect(screen.getByLabelText('启用邮件')).not.toBeChecked();
 
@@ -56,8 +56,36 @@ describe('NotifyChannels', () => {
 
     expect(await screen.findByText('已配置')).toBeInTheDocument();
     expect(screen.getByLabelText('启用Bark（手机推送）')).toBeChecked();
-    expect(screen.getByLabelText('启用邮件')).toBeChecked();
+    // 邮件后端存了 enabled=true 但没配置：不许勾着假装生效
+    expect(screen.getByLabelText('启用邮件')).not.toBeChecked();
+    expect(screen.getByLabelText('启用邮件')).toBeDisabled();
+    expect(screen.getByText(/「邮件」还没配置好，不能勾选/)).toBeInTheDocument();
     expect(screen.queryByText(/没读出来|格式对不上/)).not.toBeInTheDocument();
+  });
+
+  it('unconfigured Bark cannot be checked, tested or saved as enabled', async () => {
+    api.getNotifyChannels.mockResolvedValue({
+      channels: {
+        bark: { enabled: true, configured: false },
+        email: { enabled: false, configured: true },
+        pushplus: { enabled: false, configured: false },
+      },
+    });
+    render(<NotifyChannels />);
+
+    expect(await screen.findByText(/「Bark（手机推送）」还没配置好，不能勾选/)).toBeInTheDocument();
+    const bark = screen.getByLabelText('启用Bark（手机推送）');
+    expect(bark).not.toBeChecked();
+    expect(bark).toBeDisabled();
+    fireEvent.click(bark);
+    expect(bark).not.toBeChecked();
+    expect(screen.getAllByRole('button', { name: '发测试消息' })[0]).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '保存渠道' }));
+    await waitFor(() => expect(api.saveNotifyChannels).toHaveBeenCalledWith([
+      { id: 'bark', enabled: false },
+      { id: 'email', enabled: false },
+      { id: 'pushplus', enabled: false },
+    ]));
   });
 
   it('degrades in plain Chinese when the endpoint is not available', async () => {
@@ -65,6 +93,9 @@ describe('NotifyChannels', () => {
     render(<NotifyChannels />);
 
     expect(await screen.findByText(/渠道设置没读出来/)).toBeInTheDocument();
-    expect(screen.getByLabelText('启用Bark（手机推送）')).toBeChecked();
+    // 读不到时不预设默认勾选、不可操作
+    expect(screen.getByLabelText('启用Bark（手机推送）')).not.toBeChecked();
+    expect(screen.getByLabelText('启用Bark（手机推送）')).toBeDisabled();
+    expect(screen.getByRole('button', { name: '保存渠道' })).toBeDisabled();
   });
 });

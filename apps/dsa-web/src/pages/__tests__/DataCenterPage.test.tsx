@@ -10,6 +10,12 @@ vi.mock('../../api/dataCapability', () => ({
   dataCapabilityApi: { getOverview: () => getOverview() },
 }));
 
+const { getFork3Overview } = vi.hoisted(() => ({ getFork3Overview: vi.fn() }));
+
+vi.mock('../../api/fork3', () => ({
+  fork3Api: { getOverview: () => getFork3Overview() },
+}));
+
 const overview = {
   asOf: '2026-08-29T09:30:00+08:00',
   providers: [
@@ -112,6 +118,18 @@ function deferred<T>() {
 beforeEach(() => {
   vi.clearAllMocks();
   getOverview.mockResolvedValue(overview);
+  getFork3Overview.mockResolvedValue({
+    date: '2026-08-29',
+    completeness: {
+      date: '2026-08-29',
+      codes: ['000831'],
+      items: [
+        { code: '000831', item: 'quote', status: 'measured', source: 'fetcher', detail: '' },
+        { code: '000831', item: 'commodity', status: 'missing', source: '', detail: '' },
+        { code: '000831', item: 'peers', status: 'feed', source: '外部补齐', detail: '' },
+      ],
+    },
+  });
 });
 
 describe('DataCenterPage', () => {
@@ -128,6 +146,18 @@ describe('DataCenterPage', () => {
     expect(screen.queryByText('screening_health_unknown', { exact: false })).not.toBeInTheDocument();
     expect(screen.getByText('tencent → akshare')).toBeInTheDocument();
     expect(screen.queryByText(/API[_ ]?KEY/i)).not.toBeInTheDocument();
+  });
+
+  it('shows the completeness checklist in the same terms as the top bar, with who fills gaps', async () => {
+    render(<MemoryRouter><DataCenterPage /></MemoryRouter>);
+
+    expect(await screen.findByText(/顶栏显示「数据有缺失」：共缺 1 项/)).toBeInTheDocument();
+    expect(screen.getByText('商品价格（钨/稀土）')).toBeInTheDocument();
+    expect(screen.getByText(/Muse 每日补（钨精矿\/APT\/镨钕）/)).toBeInTheDocument();
+    expect(screen.getByText('Muse 已补齐')).toBeInTheDocument();
+    // 后端没记录拿到时间时明说，不拿检查时间冒充
+    expect(screen.getAllByText(/后端未记录拿到时间/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/这是本次检查的时刻，不是数据拿到的时间/)).toBeInTheDocument();
   });
 
   it('keeps cold-start quality unknown instead of presenting it as healthy', async () => {

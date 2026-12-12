@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useEffect, useState } from 'react';
-import { Activity, Bell, BriefcaseBusiness, Database, Ellipsis, LayoutDashboard, LogOut, MessageSquareQuote, RefreshCw, Search, Settings2, Wallet } from 'lucide-react';
+import { Activity, Bell, BookOpen, BriefcaseBusiness, Database, Ellipsis, LayoutDashboard, LogOut, MessageSquareQuote, RefreshCw, Search, Settings2, Wallet } from 'lucide-react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { SidebarNav } from './SidebarNav';
 import { CommandPalette } from './CommandPalette';
@@ -28,6 +28,7 @@ const MOBILE_MORE_ITEMS = [
   { to: '/alerts', label: '告警', icon: Bell },
   { to: '/chat', label: '问股', icon: MessageSquareQuote },
   { to: '/data', label: '数据健康', icon: Database },
+  { to: '/manual', label: '说明书', icon: BookOpen },
   { to: '/settings', label: '设置', icon: Settings2 },
 ];
 
@@ -129,7 +130,7 @@ export const Shell: React.FC<ShellProps> = ({ children }) => {
                 <span
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border/60 px-2 py-1 text-xs text-secondary-text md:border-0 md:px-0 md:py-0 md:text-[13px]"
                   role="status"
-                  title={statusMeta[dataStatus].label}
+                  aria-label={statusMeta[dataStatus].label}
                 >
                   <span className={cn('h-2 w-2 shrink-0 rounded-full', statusMeta[dataStatus].dot)} aria-hidden="true" />
                   <span className="md:hidden">{statusMeta[dataStatus].short}</span>

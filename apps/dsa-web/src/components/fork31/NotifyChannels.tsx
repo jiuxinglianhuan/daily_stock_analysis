@@ -30,8 +30,9 @@ const ALIASES: Record<string, NotifyChannelId> = {
 
 type ChannelState = Record<NotifyChannelId, { enabled: boolean; configured: boolean | null }>;
 
+// 初载不预设任何勾选：真实状态读到之前一律未勾选且不可操作，
 const DEFAULT_STATE: ChannelState = {
-  bark: { enabled: true, configured: null },
+  bark: { enabled: false, configured: null },
   email: { enabled: false, configured: null },
   pushplus: { enabled: false, configured: null },
 };
@@ -89,6 +90,7 @@ function parseNotifyChannels(data: unknown): ChannelState | null {
 export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const [state, setState] = useState<ChannelState>(DEFAULT_STATE);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -99,16 +101,27 @@ export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = fals
     setLoadError(null);
     try {
       const parsed = parseNotifyChannels(await fork3Api.getNotifyChannels());
-      if (parsed) setState(parsed);
-      else setLoadError('渠道设置读到了，但格式对不上（前后端版本不一致）。下面先显示默认勾选（Bark 开），请更新到最新版后再看。');
+      if (parsed) {
+        // 未配置的渠道即使后端存了 enabled=true 也不算生效：强制未勾选，
+        // 避免「勾着却推不出去」假装生效。
+        for (const { id } of CHANNELS) {
+          if (parsed[id].configured !== true) parsed[id].enabled = false;
+        }
+        setState(parsed);
+        setLoaded(true);
+      } else {
+        setLoaded(false);
+        setLoadError('渠道设置读到了，但格式对不上（前后端版本不一致）。下面勾选已禁用、不会生效，请更新到最新版后再看。');
+      }
     } catch (err) {
+      setLoaded(false);
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (status === 401) {
         setLoadError('登录会话过期了，渠道设置读不到。请重新登录后再打开这一页。');
       } else if (status === 404) {
-        setLoadError('服务器还是旧版，没有通知渠道接口。下面先显示默认勾选（Bark 开），升级后再来设置。');
+        setLoadError('服务器还是旧版，没有通知渠道接口。下面勾选已禁用、不会生效，升级后再来设置。');
       } else {
-        setLoadError('渠道设置没读出来（网络暂时不通）。下面先显示默认勾选（Bark 开），点「重新读取」再试。');
+        setLoadError('渠道设置没读出来（网络暂时不通）。下面勾选已禁用、不会生效，点「重新读取」再试。');
       }
     } finally {
       setLoading(false);
@@ -120,15 +133,18 @@ export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = fals
   }, [load]);
 
   const toggle = (id: NotifyChannelId) => {
+    // 没读到真实状态、或渠道还没配置好时，不许勾选假装生效。
+    if (!loaded || state[id].configured !== true) return;
     setMessage(null);
     setState((prev) => ({ ...prev, [id]: { ...prev[id], enabled: !prev[id].enabled } }));
   };
 
   const save = async () => {
+    if (!loaded) return;
     setSaving(true);
     setMessage(null);
     try {
-      await fork3Api.saveNotifyChannels(CHANNELS.map(({ id }) => ({ id, enabled: state[id].enabled })));
+      await fork3Api.saveNotifyChannels(CHANNELS.map(({ id }) => ({ id, enabled: state[id].configured === true && state[id].enabled })));
       setMessage('已保存：告警触发时会按上面勾选的渠道发送。');
       setLoadError(null);
     } catch {
@@ -141,6 +157,7 @@ export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = fals
   const test = async (id: NotifyChannelId, label: string) => {
     setTesting(id);
     setMessage(null);
+    if (!loaded || state[id].configured !== true) return;
     try {
       await fork3Api.testNotifyChannel(id);
       setMessage(`已向「${label}」发了一条测试消息，请看手机/邮箱有没有收到。没收到说明这个渠道还没配置好。`);
@@ -157,7 +174,7 @@ export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = fals
         <div>
           <h2 className="text-base font-semibold text-foreground">告警发到哪</h2>
           <p className="mt-0.5 text-xs leading-5 text-secondary-text">
-            勾选后，价格告警、公告提醒会发到这些地方。可以多选；不勾就不会推送（页面里仍能看到记录）。
+            勾选后，价格告警、公告提醒会发到这些地方。可以多选；不勾就不会推送（页面里仍能看到记录）。还没配置好的渠道不能勾选，勾了也不会生效。
           </p>
         </div>
         <Button size="sm" variant="secondary" onClick={() => void load()} disabled={loading}>
@@ -172,12 +189,16 @@ export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = fals
       ) : null}
 
       <div className={`mt-3 grid gap-3 ${compact ? '' : 'sm:grid-cols-3'}`}>
-        {CHANNELS.map(({ id, label, hint }) => (
+        {CHANNELS.map(({ id, label, hint }) => {
+          const configured = state[id].configured === true;
+          const usable = loaded && configured;
+          return (
           <div key={id} className="rounded-xl border border-border/60 bg-card/50 p-3">
-            <label className="flex min-h-10 cursor-pointer items-start gap-2 py-1">
+            <label className={`flex min-h-10 items-start gap-2 py-1 ${usable ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'}`}>
               <input
                 type="checkbox"
-                checked={state[id].enabled}
+                checked={usable && state[id].enabled}
+                disabled={!usable}
                 onChange={() => toggle(id)}
                 className="mt-0.5 h-5 w-5 shrink-0"
                 aria-label={`启用${label}`}
@@ -187,24 +208,34 @@ export const NotifyChannels: React.FC<{ compact?: boolean }> = ({ compact = fals
                 <span className="block text-xs text-secondary-text">{hint}</span>
               </span>
             </label>
-            <div className="mt-2 flex items-center gap-2">
-              {state[id].configured === true ? <Badge variant="success">已配置</Badge> : null}
-              {state[id].configured === false ? <Badge variant="warning">还没配置</Badge> : null}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {!loaded ? <Badge variant="default" className="whitespace-nowrap">{loading ? '读取中' : '未读到状态'}</Badge> : null}
+              {loaded && configured ? <Badge variant="success" className="whitespace-nowrap">已配置</Badge> : null}
+              {loaded && state[id].configured === false ? <Badge variant="warning" className="whitespace-nowrap">还没配置</Badge> : null}
+              {loaded && state[id].configured === null ? <Badge variant="warning" className="whitespace-nowrap">配置状态未知</Badge> : null}
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={testing !== null}
+                disabled={!usable || testing !== null}
                 onClick={() => void test(id, label)}
               >
                 {testing === id ? '发送中…' : '发测试消息'}
               </Button>
             </div>
+            {loaded && !configured ? (
+              <p className="mt-2 text-xs leading-5 text-warning" role="note">
+                {state[id].configured === false
+                  ? `「${label}」还没配置好，不能勾选，勾了也不会推送。先把这个渠道配置好（「设置」页有配置入口），再回来勾选。`
+                  : `还不知道「${label}」配置好没有，先不能勾选。确认配置好（「设置」页有配置入口）后，点「重新读取」。`}
+              </p>
+            ) : null}
           </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <Button size="sm" onClick={() => void save()} disabled={saving}>
+        <Button size="sm" onClick={() => void save()} disabled={!loaded || saving}>
           {saving ? '保存中…' : '保存渠道'}
         </Button>
         {message ? <p className="text-xs leading-5 text-secondary-text" role="status">{message}</p> : null}

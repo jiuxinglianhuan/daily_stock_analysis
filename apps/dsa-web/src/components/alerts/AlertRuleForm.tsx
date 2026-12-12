@@ -31,6 +31,7 @@ import {
 import { validateStockCode } from '../../utils/validation';
 import { useStockIndex } from '../../hooks/useStockIndex';
 import { Button, Card, Checkbox, Input, Select } from '../common';
+import { StockSearchField } from '../fork31/StockSearchField';
 
 const SYMBOL_ALERT_TYPE_OPTIONS = [
   { value: 'price_cross', label: '价格突破' },
@@ -132,6 +133,7 @@ export const AlertRuleForm: React.FC<AlertRuleFormProps> = ({ onSubmit, isSubmit
   const [name, setName] = useState('');
   const [targetScope, setTargetScope] = useState<AlertTargetScope>('single_symbol');
   const [target, setTarget] = useState('');
+  const [targetName, setTargetName] = useState<string | null>(null);
   const [portfolioTarget, setPortfolioTarget] = useState('all');
   const [marketRegion, setMarketRegion] = useState<MarketRegion>('cn');
   const [accounts, setAccounts] = useState<PortfolioAccountItem[]>([]);
@@ -443,6 +445,7 @@ export const AlertRuleForm: React.FC<AlertRuleFormProps> = ({ onSubmit, isSubmit
   const resetForm = (full: boolean) => {
     setName('');
     setTarget('');
+    setTargetName(null);
     setPortfolioTarget('all');
     setMarketRegion('cn');
     setPrice('');
@@ -480,14 +483,15 @@ export const AlertRuleForm: React.FC<AlertRuleFormProps> = ({ onSubmit, isSubmit
     if (targetScope === 'single_symbol') {
       return (
         <div className="space-y-1.5">
-          <Input
+          <StockSearchField
             label={text.targetCode}
             value={target}
-            onChange={(event) => setTarget(event.target.value)}
-            placeholder="600519 / AAPL / hk00700"
+            name={targetName}
             disabled={isSubmitting}
+            onChange={(value) => { setTarget(value); setTargetName(null); }}
+            onSelect={(code, stockName) => { setTarget(code); setTargetName(stockName ?? null); }}
           />
-          {targetCodeComplete ? (
+          {!targetName && targetCodeComplete ? (
             <p aria-live="polite" className="text-xs text-secondary-text">
               {targetStockName
                 ? formatUiText(text.targetConfirm, { name: targetStockName, code: normalizedTarget })

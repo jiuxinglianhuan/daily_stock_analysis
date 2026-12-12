@@ -109,6 +109,12 @@ class NotifyTestRequest(BaseModel):
     channel: str = ""
 
 
+class BarkConfigRequest(BaseModel):
+    server_url: str = ""
+    # 留空 = 沿用已保存的密钥；密钥只写不读，接口永不回显
+    device_key: str = ""
+
+
 def _unprocessable(message: str) -> JSONResponse:
     return JSONResponse(status_code=422, content={
         "error": "validation_error", "message": message, "detail": message})
@@ -359,6 +365,38 @@ async def sim_overview():
     return _overview()
 
 
+class SimTradeRequest(BaseModel):
+    account: str = ""
+    side: str = ""
+    code: str = ""
+    name: str = ""
+    price: float = 0
+    shares: int = 0
+    date: str = ""
+
+
+@router.get("/sim/trades", summary="模拟盘交易流水（代理账本）")
+async def sim_trades(account: str = "", limit: int = 200):
+    from src.fork3.sim_proxy import sim_trades as _trades
+
+    return _trades(account=account, limit=limit)
+
+
+@router.post("/sim/trades", summary="模拟买卖记账（代理账本，自动扣现金算费率）")
+async def sim_trade_create(body: SimTradeRequest):
+    from src.fork3.sim_proxy import sim_trade_create as _create
+
+    return _create(account=body.account, side=body.side, code=body.code,
+                   name=body.name, price=body.price, shares=body.shares, day=body.date)
+
+
+@router.get("/sim/watchlist", summary="模拟盘关注列表详情（代理账本 14:30 候选）")
+async def sim_watchlist(day: str = ""):
+    from src.fork3.sim_proxy import sim_watchlist as _watchlist
+
+    return _watchlist(day=day)
+
+
 @router.get("/sim/methods", summary="方法信号/趋势门/B4B5 成交率")
 async def sim_methods():
     from src.fork3.sim_proxy import sim_methods as _methods
@@ -481,3 +519,29 @@ async def notify_test(body: NotifyTestRequest):
     from src.fork3.notify_channels import test_notify_channel
 
     return test_notify_channel(body.channel)
+
+
+@router.get("/notify/bark", summary="Bark 配置状态（只回是否已配置与服务器地址，不回显密钥）")
+async def bark_config_get():
+    from src.fork3.bark_config import bark_config_status
+
+    return bark_config_status()
+
+
+@router.put("/notify/bark", summary="保存 Bark 配置到 .env（仅网页会话，密钥不回显）")
+async def bark_config_put(request: Request, body: BarkConfigRequest):
+    denied = _require_session(request)
+    if denied:
+        return denied
+    from src.fork3.bark_config import save_bark_config
+
+    try:
+        return save_bark_config(body.server_url, body.device_key)
+    except ValueError as exc:
+        return _unprocessable(str(exc))
+    except OSError:
+        logger.exception("[fork3] failed to write Bark config to .env")
+        return JSONResponse(status_code=500, content={
+            "error": "env_write_failed",
+            "message": "配置没写进去：服务器上的 .env 文件不可写，请检查文件权限后重试",
+        })
