@@ -97,6 +97,12 @@ const WatchlistAnalysisPage: React.FC = () => {
     void load();
   }, [load]);
 
+  const scrollToProgress = () => {
+    window.setTimeout(() => {
+      document.querySelector('[data-testid="analysis-progress"]')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    }, 600);
+  };
+
   const analyzeOne = async (code: string, name: string) => {
     setAnalyzing((prev) => ({ ...prev, [code]: true }));
     setNotice(null);
@@ -104,6 +110,7 @@ const WatchlistAnalysisPage: React.FC = () => {
     try {
       await analysisApi.analyzeAsync({ stockCode: code, stockName: name !== code ? name : undefined });
       if (mountedRef.current) setNotice(`已提交 ${name} 分析，进度看上方进度条，完成后可直接看报告。`);
+      scrollToProgress();
     } catch (err) {
       if (!mountedRef.current) return;
       if (err instanceof DuplicateTaskError) {
@@ -127,6 +134,7 @@ const WatchlistAnalysisPage: React.FC = () => {
       const duplicates = 'duplicates' in result ? result.duplicates.length : 0;
       if (mountedRef.current) {
         setNotice(`已提交 ${accepted} 只分析${duplicates ? `，${duplicates} 只正在分析中跳过` : ''}，进度看上方进度条。`);
+        scrollToProgress();
       }
     } catch (err) {
       if (mountedRef.current) setError(errorMessage(err));

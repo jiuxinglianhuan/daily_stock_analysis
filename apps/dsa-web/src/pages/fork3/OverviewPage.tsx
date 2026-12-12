@@ -305,7 +305,7 @@ const OverviewPage: React.FC = () => {
                 className="input-surface h-10 min-w-[9.5rem] flex-1 rounded-xl border bg-transparent px-3 text-sm text-foreground sm:flex-none"
               />
               <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => void load(date)} disabled={loading} aria-busy={loading}>{loading ? '加载中…' : '按日期查看'}</Button>
-              <Button className="flex-1 sm:flex-none" onClick={() => void load()} disabled={loading} aria-busy={loading}>{loading ? '刷新中…' : '刷新'}</Button>
+              <Button className="flex-1 sm:flex-none" onClick={() => void load()} disabled={loading} aria-busy={loading}>{loading ? '刷新中…' : '刷新数据'}</Button>
               <span role="status" aria-live="polite" className="w-full text-xs text-secondary-text sm:w-auto">
                 {loading ? '正在刷新…' : refreshedAt ? `已刷新 ${refreshedAt}` : ''}
               </span>

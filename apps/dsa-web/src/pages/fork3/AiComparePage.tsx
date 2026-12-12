@@ -130,6 +130,12 @@ const AiComparePage: React.FC = () => {
 
   useEffect(() => {
     if (!selected) return;
+    // 窄屏时对照区在列表下方，选股后滚过去
+    if (window.innerWidth < 1024) {
+      window.setTimeout(() => {
+        document.querySelector('[data-compare-detail]')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      }, 200);
+    }
     let cancelled = false;
     setSignalLoading(true);
     decisionSignalsApi.getLatest(selected)
@@ -212,7 +218,7 @@ const AiComparePage: React.FC = () => {
             </SectionCard>
 
             {/* 右侧同股对照 */}
-            <div className="flex min-w-0 flex-col gap-4">
+            <div className="flex min-w-0 flex-col gap-4" data-compare-detail>
               <SectionCard
                 title={selectedStock ? `${selectedStock.name}（${selectedStock.code}）同股对照` : '同股对照'}
                 subtitle="左边 DSA、右边 Muse，看的是同一只股"

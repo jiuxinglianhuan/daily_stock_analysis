@@ -1419,6 +1419,9 @@ const PortfolioPage: React.FC = () => {
       });
       if (!mountedRef.current) return;
       setPositionAnalysisMessage(`已提交 ${row.symbol} 分析，进度看下方进度条，完成后可直接看报告。`);
+      window.setTimeout(() => {
+        document.querySelector('[data-testid="analysis-progress"]')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      }, 600);
     } catch (err) {
       if (!mountedRef.current) return;
       setError(getParsedApiError(err));

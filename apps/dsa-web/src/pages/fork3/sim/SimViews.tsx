@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fork3Api, type Fork3SimMethods, type Fork3SimTrade } from '../../../api/fork3';
 import { Badge, Button } from '../../../components/common';
 import { cn } from '../../../utils/cn';
@@ -1493,6 +1493,11 @@ export const SimSettings: React.FC<{ onChanged?: () => void }> = ({ onChanged })
     }
   }, []);
   useEffect(() => { void loadSettings(); void loadKeys(); }, [loadSettings, loadKeys]);
+  const msgRef = useRef<HTMLParagraphElement | null>(null);
+  useEffect(() => {
+    // 保存反馈在页面顶部，保存动作在中下部时把反馈滚进视野
+    if (msg) msgRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  }, [msg]);
 
   const run = async (tag: string, fn: () => Promise<Record<string, unknown>>, okText: string, after?: () => void) => {
     setBusy(tag);
@@ -1526,7 +1531,7 @@ export const SimSettings: React.FC<{ onChanged?: () => void }> = ({ onChanged })
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <h2 className="text-lg font-semibold text-foreground">设置</h2>
-      {msg ? <p role="status" className="text-sm text-secondary-text">{msg}</p> : null}
+      {msg ? <p ref={msgRef} role="status" className="text-sm text-secondary-text">{msg}</p> : null}
 
       <SectionCard title="行情源">
         <div className="flex flex-wrap items-center gap-4">

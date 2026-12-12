@@ -85,7 +85,15 @@ const ReportsPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (selectedId) void loadDetail(selectedId);
+    if (selectedId) {
+      void loadDetail(selectedId);
+      // 窄屏时详情在列表下方，选中后滚到详情，免得用户自己找
+      if (window.innerWidth < 1024) {
+        window.setTimeout(() => {
+          document.querySelector('[data-report-detail]')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        }, 300);
+      }
+    }
     else setDetail(null);
   }, [selectedId, loadDetail]);
 
@@ -182,7 +190,7 @@ const ReportsPage: React.FC = () => {
             ) : null}
           </div>
 
-          <div className="min-w-0">
+          <div className="min-w-0" data-report-detail>
             {!selectedId ? (
               <EmptyState
                 title="选一份报告看详情"
